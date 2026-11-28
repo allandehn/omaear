@@ -9,12 +9,20 @@ Button {
     property color glyph: enabled ? theme.foreground : theme.muted
     // Small notice dot at the top-right of the icon (e.g. an update on Info).
     property bool dot: false
+    // Tier 3 in-button busy state: replaces icon/caption with BusyMark and absorbs clicks
+    // unless busyClickable is set (e.g. Play/Pause remains clickable during buffering).
+    property bool busy: false
+    property bool busyClickable: false
+    readonly property var busyMarkItem: busyMark
+    readonly property var tipItem: buttonTip
     // Keyboard navigation ring (shelf top bar / player bar). Set by Main.qml.
     property bool kbdFocus: false
 
     // Arrow/Tab navigation is driven by Main.qml; buttons never take Qt focus.
     focusPolicy: Qt.NoFocus
     onVisibleChanged: if (!visible) kbdFocus = false
+    onBusyChanged: if (contentItem) contentItem.visible = !busy
+    Component.onCompleted: if (contentItem) contentItem.visible = !busy
 
     flat: true
     hoverEnabled: true
@@ -40,7 +48,7 @@ Button {
 
     background: Rectangle {
         radius: theme.rButton
-        color: !control.enabled ? "transparent"
+        color: !control.enabled || (control.busy && !control.busyClickable) ? "transparent"
              : control.down ? Qt.rgba(theme.selection.r, theme.selection.g, theme.selection.b, 0.65)
              : control.hovered || control.kbdFocus ? Qt.rgba(theme.selection.r, theme.selection.g, theme.selection.b, 0.45)
              : "transparent"
@@ -49,7 +57,7 @@ Button {
     }
 
     HoverHandler {
-        enabled: control.enabled
+        enabled: control.enabled && (!control.busy || control.busyClickable)
         cursorShape: Qt.PointingHandCursor
     }
 
@@ -65,8 +73,29 @@ Button {
         y: control.height / 2 - control.icon.height / 2 - height * 0.4
     }
 
+    BusyMark {
+        id: busyMark
+        anchors.centerIn: parent
+        active: control.busy
+        glyphColor: theme.accent
+        pixelSize: Math.max(theme.body, Math.round(control.icon.height))
+    }
+
+    MouseArea {
+        anchors.fill: parent
+        visible: control.busy && !control.busyClickable
+        enabled: visible
+        acceptedButtons: Qt.AllButtons
+        hoverEnabled: true
+        cursorShape: Qt.WaitCursor
+        onPressed: function(mouse) { mouse.accepted = true }
+        onClicked: function(mouse) { mouse.accepted = true }
+    }
+
     AppTip {
-        visible: control.hovered && control.tip.length > 0
+        id: buttonTip
+        visible: control.hovered && !control.down && (!control.busy || control.busyClickable) && control.tip.length > 0
+                 && (typeof win === "undefined" || !win || win.active)
         text: control.tip
     }
 }

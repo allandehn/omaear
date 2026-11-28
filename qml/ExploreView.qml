@@ -37,7 +37,7 @@ Item {
     }
     function searchItems() { return searchField.visible ? [searchField] : [] }
     function previewItems() {
-        return [previewSubscribe, previewBrowser, previewClose].filter(function(i) { return i.visible && i.enabled })
+        return [previewSubscribe, previewBrowser, previewClose].filter(function(i) { return i.visible && i.enabled && !i.busy })
     }
     function syncNavIndex() { kbdIndex = Math.max(0, Math.min(kbdIndex, navCount - 1)) }
     function setNavIndex(index) {
@@ -56,6 +56,10 @@ Item {
     function tileItemAt(i) { return grid.itemAtIndex(i) }
     readonly property bool resultMenuOpen: resultMenu.opened
     readonly property Item glideRingItem: glideRing
+    readonly property Item previewCardItem: previewCard
+    readonly property real previewCardHeight: previewCard.height
+    readonly property string previewMetaText: previewMeta.text
+    readonly property Item previewSubscribeItem: previewSubscribe
     function typeIntoSearch(text) {
         searchField.forceActiveFocus()
         searchField.insert(searchField.cursorPosition, text)
@@ -151,7 +155,7 @@ Item {
             onClicked: page.dismissRequested()
         }
 
-        TextField {
+        AppTextField {
             id: searchField
             anchors.left: back.right
             anchors.leftMargin: 18
@@ -165,22 +169,21 @@ Item {
             topPadding: 10
             bottomPadding: 10
             leftPadding: 10
-            // Room inside the box for the loading spinner and the clear button.
-            rightPadding: 10 + clearButton.width + (spinner.visible ? spinner.width + 4 : 0)
+            // Room inside the box for the loading mark and the clear button.
+            rightPadding: 10 + clearButton.width + (spinner.visible ? spinner.width + 6 : 0)
                           + (actionHint.visible ? actionHint.implicitWidth + 8 : 0)
             verticalAlignment: TextInput.AlignVCenter
             Material.accent: theme.accent
 
-            BusyIndicator {
+            BusyMark {
                 id: spinner
                 anchors.right: clearButton.left
-                anchors.rightMargin: 2
+                anchors.rightMargin: 6
                 anchors.verticalCenter: parent.verticalCenter
-                width: 24 * theme.textScale
-                height: width
-                running: explore.loading
-                visible: explore.loading
-                Material.accent: theme.accent
+                active: explore.loading
+                delayMs: 200
+                pixelSize: theme.body
+                glyphColor: theme.accent
             }
 
             // Clear: only while there is text; empties the box and brings the hint back.
@@ -379,11 +382,14 @@ Item {
         font.pixelSize: theme.body
         font.weight: Font.Normal
     }
-    BusyIndicator {
+    BusyMark {
         anchors.centerIn: parent
-        visible: grid.count === 0 && explore.loading
-        running: visible
-        Material.accent: theme.accent
+        active: grid.count === 0 && explore.loading
+        delayMs: 200
+        label: explore.query.trim().length > 0 ? "Searching\u2026" : "Loading\u2026"
+        pixelSize: theme.heading
+        glyphColor: theme.accent
+        labelColor: theme.dim
     }
 
     // Region / search switches reset the results model, which destroys every tile and
@@ -654,21 +660,14 @@ Item {
                         IconButton {
                             id: subscribeButton
                             anchors.fill: parent
-                            visible: !tile.model.adding
                             icon.source: theme.iconBase + (tile.model.subscribed ? "status-check.svg" : "add-symbolic.svg")
                             icon.width: 16 * theme.textScale
                             icon.height: 16 * theme.textScale
                             glyph: tile.model.subscribed ? win.inkOn(theme.accent) : theme.foreground
                             tip: tile.model.subscribed ? "Subscribed" : "Subscribe"
+                            busy: tile.model.adding
                             background: Item {}
-                            onClicked: explore.subscribe(tile.index)
-                        }
-                        BusyIndicator {
-                            anchors.fill: parent
-                            anchors.margins: 2
-                            visible: tile.model.adding
-                            running: visible
-                            Material.accent: theme.accent
+                            onClicked: if (!tile.model.subscribed && !tile.model.adding) explore.subscribe(tile.index)
                         }
                     }
                 }
@@ -733,6 +732,27 @@ Item {
                 y: -4
                 coverSize: page.coverSize
             }
+
+            readonly property string metaTip: {
+                var parts = []
+                if (tile.model.released > 0) parts.push("Latest " + page.day(tile.model.released))
+                var n = tile.model.trackCount || 0
+                if (n > 0) parts.push(n + (n === 1 ? " episode" : " episodes"))
+                if (tile.model.genre) parts.push(tile.model.genre)
+                return parts.join(" \u00b7 ")
+            }
+            AppTip {
+                id: tileTip
+                followPointer: true
+                anchorX: tileHover.point.position.x
+                anchorY: tileHover.point.position.y
+                visible: tileHover.hovered && win.pointerActive && !explore.previewOpen
+                         && !page.regionOpen && !subscribeButton.hovered && !tileMouse.pressed
+                         && (!win || win.active) && tile.metaTip.length > 0
+                text: tile.metaTip
+            }
+            readonly property var tipItem: tileTip
+            readonly property Item subscribeItem: subscribeButton
         }
     }
 
@@ -775,7 +795,15 @@ Item {
         visible: explore.previewOpen
         PopupFadeIn { host: previewScrim }
         z: 5
-        color: Qt.rgba(0, 0, 0, 0.45)
+        color: theme.menuScrim
+
+        Connections {
+            target: explore
+            function onPreviewOpenChanged() {
+                if (explore.previewOpen)
+                    cardFlick.contentY = 0
+            }
+        }
 
         MouseArea {
             anchors.fill: parent
@@ -786,14 +814,15 @@ Item {
         }
 
         Rectangle {
-            id: card
+            id: previewCard
             anchors.centerIn: parent
             width: Math.min(parent.width - 48, 720 * theme.textScale)
-            height: Math.min(parent.height - 48, cardBody.implicitHeight + 40)
-            color: theme.background
-            border.color: theme.selection
+            height: Math.min(parent.height - 48,
+                             Math.max(Math.round(480 * theme.textScale), Math.round(parent.height * 0.78)))
+            color: theme.menuBg
+            border.color: theme.menuBorder
             border.width: 1
-            radius: theme.rCard
+            radius: theme.rounding
 
             MouseArea {
                 anchors.fill: parent
@@ -870,6 +899,7 @@ Item {
                                 }
                             }
                             Text {
+                                id: previewMeta
                                 width: parent.width
                                 color: theme.dim
                                 font.pixelSize: theme.caption
@@ -878,11 +908,11 @@ Item {
                                 text: {
                                     var p = explore.preview
                                     var parts = []
-                                    if (p.genre) parts.push(p.genre)
+                                    if (p.released) parts.push("Latest " + page.day(p.released))
                                     var n = p.trackCount || p.feedEpisodes || 0
                                     if (n > 0) parts.push(n + (n === 1 ? " episode" : " episodes"))
-                                    if (p.released) parts.push("Latest " + page.day(p.released))
-                                    return parts.join(" · ")
+                                    if (p.genre) parts.push(p.genre)
+                                    return parts.join(" \u00b7 ")
                                 }
                             }
                             Item { width: 1; height: 6 }
@@ -890,19 +920,12 @@ Item {
                                 spacing: 10
                                 IconButton {
                                     id: previewSubscribe
-                                    visible: !explore.preview.adding
                                     icon.source: theme.iconBase + (explore.preview.subscribed ? "status-check.svg" : "add-symbolic.svg")
                                     caption: explore.preview.subscribed ? "Subscribed" : "Subscribe"
                                     glyph: explore.preview.subscribed ? theme.dim : theme.accent
+                                    busy: explore.preview.adding === true
                                     enabled: !explore.preview.subscribed
-                                    onClicked: explore.subscribePreview()
-                                }
-                                BusyIndicator {
-                                    visible: explore.preview.adding === true
-                                    running: visible
-                                    width: 32 * theme.textScale
-                                    height: width
-                                    Material.accent: theme.accent
+                                    onClicked: if (!explore.preview.subscribed && !explore.preview.adding) explore.subscribePreview()
                                 }
                                 IconButton {
                                     id: previewBrowser
@@ -924,12 +947,13 @@ Item {
                         wrapMode: TextEdit.Wrap
                     }
 
-                    Text {
-                        visible: explore.previewLoading
-                        text: "Loading episodes…"
-                        color: theme.dim
-                        font.pixelSize: theme.caption
-                        font.weight: Font.Normal
+                    BusyMark {
+                        active: explore.previewLoading
+                        delayMs: 200
+                        label: "Loading episodes\u2026"
+                        pixelSize: theme.caption
+                        glyphColor: theme.accent
+                        labelColor: theme.dim
                     }
                     Text {
                         visible: !explore.previewLoading && (explore.preview.feedError || "") !== ""
@@ -971,6 +995,14 @@ Item {
                         }
                     }
                 }
+            }
+
+            QuietScroll {
+                view: cardFlick
+                anchors.top: cardFlick.top
+                anchors.bottom: cardFlick.bottom
+                anchors.right: parent.right
+                anchors.rightMargin: 2
             }
 
             IconButton {
@@ -1033,16 +1065,22 @@ Item {
         closePolicy: Popup.CloseOnEscape  // outside presses: Main.closePopupsAt
         modal: false
         dim: false
+        popupType: Popup.Item
         property double closedAt: 0
         property bool openedFromNav: false
         Material.elevation: 0
-        // Shared fade-in; closing stays instant (closedAt toggle logic).
-        enter: Transition {
-            NumberAnimation { property: "opacity"; from: 0.0; to: 1.0; easing.type: Easing.OutCubic; duration: win.popupFadeInMs }
+        // Shared PopupCard fade-in (180ms or 0ms with reduceMotion); closing stays instant for toggle.
+        property Transition enterAnim: Transition {
+            NumberAnimation { property: "scale"; from: 0.97; to: 1.0; easing.type: Easing.BezierSpline; easing.bezierCurve: [0.23, 1.0, 0.32, 1.0, 1.0, 1.0]; duration: win.popupOpenMs }
+            NumberAnimation { property: "opacity"; from: 0.0; to: 1.0; easing.type: Easing.BezierSpline; easing.bezierCurve: [0.23, 1.0, 0.32, 1.0, 1.0, 1.0]; duration: win.popupOpenMs }
         }
+        enter: theme.reduceMotion ? null : enterAnim
         exit: null
 
-        background: AppPopupBackground {}
+        background: AppPopupBackground {
+            fillColor: theme.popupBackground
+            strokeColor: theme.border
+        }
 
         onAboutToShow: {
             openedFromNav = win.navShown && win.navArea === "region"
@@ -1064,7 +1102,7 @@ Item {
         }
 
         contentItem: Item {
-            TextField {
+            AppTextField {
                 id: filterField
                 anchors.top: parent.top
                 anchors.left: parent.left
@@ -1110,6 +1148,19 @@ Item {
                     regionList.decrementCurrentIndex()
                     regionList.positionViewAtIndex(regionList.currentIndex, ListView.Contain)
                 }
+                Keys.onPressed: function(event) {
+                    if (regionList.count <= 0)
+                        return
+                    if (event.key === Qt.Key_Home) {
+                        regionList.currentIndex = 0
+                        regionList.positionViewAtBeginning()
+                        event.accepted = true
+                    } else if (event.key === Qt.Key_End) {
+                        regionList.currentIndex = regionList.count - 1
+                        regionList.positionViewAtEnd()
+                        event.accepted = true
+                    }
+                }
             }
 
             ListView {
@@ -1138,7 +1189,7 @@ Item {
                     // unchanged; the keyboard cursor row is the same fill with accent text.
                     readonly property bool mouseOver: rowMouse.containsMouse
                     readonly property bool cursor: index === regionList.currentIndex && !mouseOver
-                    radius: theme.rounding
+                    radius: Math.min(theme.rounding, Math.floor(height / 2))
                     color: mouseOver || index === regionList.currentIndex ? Qt.alpha(theme.foreground, 0.08) : "transparent"
 
                     Text {
