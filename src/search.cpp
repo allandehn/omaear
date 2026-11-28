@@ -1,6 +1,7 @@
 #include "search.h"
 
 #include "covercache.h"
+#include "feed.h"
 
 #include <QElapsedTimer>
 #include <QSettings>
@@ -21,30 +22,6 @@ bool isBreakTag(QStringView tag)
             return true;
     }
     return false;
-}
-
-QChar entity(QStringView name)
-{
-    if (name.startsWith(QLatin1Char('#'))) {
-        bool ok = false;
-        uint code = name.startsWith(QLatin1String("#x")) || name.startsWith(QLatin1String("#X"))
-                        ? name.mid(2).toUInt(&ok, 16) : name.mid(1).toUInt(&ok, 10);
-        if (ok && code > 0 && code < 0xFFFF)
-            return QChar(char16_t(code));
-        return QChar();
-    }
-    if (name == QLatin1String("amp")) return QLatin1Char('&');
-    if (name == QLatin1String("lt")) return QLatin1Char('<');
-    if (name == QLatin1String("gt")) return QLatin1Char('>');
-    if (name == QLatin1String("quot")) return QLatin1Char('"');
-    if (name == QLatin1String("apos")) return QLatin1Char('\'');
-    if (name == QLatin1String("nbsp")) return QLatin1Char(' ');
-    if (name == QLatin1String("rsquo") || name == QLatin1String("lsquo")) return QLatin1Char('\'');
-    if (name == QLatin1String("rdquo") || name == QLatin1String("ldquo")) return QLatin1Char('"');
-    if (name == QLatin1String("ndash")) return QChar(0x2013);
-    if (name == QLatin1String("mdash")) return QChar(0x2014);
-    if (name == QLatin1String("hellip")) return QChar(0x2026);
-    return QChar();
 }
 
 // Search folding, one character in, one out (so match offsets stay valid for
@@ -164,12 +141,23 @@ QString LibrarySearch::plainFromHtml(const QString &html)
                 put(c);
             }
         } else if (c == QLatin1Char('&')) {
-            const int end = html.indexOf(QLatin1Char(';'), i + 1);
-            QChar decoded;
-            if (end > i + 1 && end - i <= 10)
-                decoded = entity(QStringView(html).mid(i + 1, end - i - 1));
-            if (!decoded.isNull()) {
-                put(decoded);
+            const int limit = qMin(n - 1, i + 16);
+            int end = -1;
+            for (int j = i + 1; j <= limit; ++j) {
+                const QChar ch = html.at(j);
+                if (ch == QLatin1Char(';')) {
+                    end = j;
+                    break;
+                }
+                if (ch.isSpace() || ch == QLatin1Char('<') || ch == QLatin1Char('&'))
+                    break;
+            }
+            const QString decoded = end > i + 1
+                ? decodeHtmlEntity(QStringView(html).mid(i + 1, end - i - 1))
+                : QString();
+            if (!decoded.isEmpty()) {
+                for (QChar dc : decoded)
+                    put(dc);
                 i = end;
             } else {
                 put(c);

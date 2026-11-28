@@ -1,5 +1,6 @@
 #include <QSettings>
 #include "library.h"
+#include "feed.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -277,6 +278,84 @@ bool Library::migrate()
     for (const auto &sql : indexes) {
         if (!q.exec(sql)) {
             m_error = q.lastError().text();
+            return false;
+        }
+    }
+
+    // One-time cleanup of HTML entities (e.g. &aelig;, &aring;, &raquo;) in stored rows.
+    if (!q.exec(QStringLiteral("SELECT value FROM settings WHERE key = 'migration.htmlEntitiesV1'"))) {
+        m_error = q.lastError().text();
+        return false;
+    }
+    const bool entitiesDone = q.next() && q.value(0).toString() == QLatin1String("1");
+    if (!entitiesDone) {
+        auto db = dbOf(m_connection);
+        if (!db.transaction()) {
+            m_error = db.lastError().text();
+            return false;
+        }
+        auto fail = [&]() {
+            db.rollback();
+            return false;
+        };
+        QSqlQuery epSel(db);
+        if (!epSel.exec(QStringLiteral(
+                "SELECT id, title, description FROM episodes"
+                " WHERE title LIKE '%&%;%' OR description LIKE '%&%;%'"))) {
+            m_error = epSel.lastError().text();
+            return fail();
+        }
+        QSqlQuery epUpd(db);
+        epUpd.prepare(QStringLiteral("UPDATE episodes SET title = ?, description = ? WHERE id = ?"));
+        while (epSel.next()) {
+            const qint64 id = epSel.value(0).toLongLong();
+            const QString title = epSel.value(1).toString();
+            const QString desc = epSel.value(2).toString();
+            const QString cleanTitle = decodeHtmlEntities(title);
+            const QString cleanDesc = decodeHtmlEntities(desc);
+            if (cleanTitle != title || cleanDesc != desc) {
+                epUpd.addBindValue(cleanTitle);
+                epUpd.addBindValue(cleanDesc);
+                epUpd.addBindValue(id);
+                if (!epUpd.exec()) {
+                    m_error = epUpd.lastError().text();
+                    return fail();
+                }
+            }
+        }
+        QSqlQuery showSel(db);
+        if (!showSel.exec(QStringLiteral(
+                "SELECT id, title, author FROM shows"
+                " WHERE title LIKE '%&%;%' OR author LIKE '%&%;%'"))) {
+            m_error = showSel.lastError().text();
+            return fail();
+        }
+        QSqlQuery showUpd(db);
+        showUpd.prepare(QStringLiteral("UPDATE shows SET title = ?, author = ? WHERE id = ?"));
+        while (showSel.next()) {
+            const qint64 id = showSel.value(0).toLongLong();
+            const QString title = showSel.value(1).toString();
+            const QString author = showSel.value(2).toString();
+            const QString cleanTitle = decodeHtmlEntities(title);
+            const QString cleanAuthor = decodeHtmlEntities(author);
+            if (cleanTitle != title || cleanAuthor != author) {
+                showUpd.addBindValue(cleanTitle);
+                showUpd.addBindValue(cleanAuthor);
+                showUpd.addBindValue(id);
+                if (!showUpd.exec()) {
+                    m_error = showUpd.lastError().text();
+                    return fail();
+                }
+            }
+        }
+        QSqlQuery mark(db);
+        if (!mark.exec(QStringLiteral(
+                "INSERT OR REPLACE INTO settings (key, value) VALUES ('migration.htmlEntitiesV1', '1')"))) {
+            m_error = mark.lastError().text();
+            return fail();
+        }
+        if (!db.commit()) {
+            m_error = db.lastError().text();
             return false;
         }
     }

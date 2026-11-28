@@ -4,15 +4,18 @@ import QtQuick.Controls
 ToolTip {
     id: tip
     property bool followPointer: false
+    property bool targetActive: false
     property real anchorX: 0
     property real anchorY: 0
     property real pinnedX: 0
     property real pinnedY: 0
     property bool pinnedReady: false
+    property real lastMoveX: -1
+    property real lastMoveY: -1
     property real pointerOffsetY: 22
 
     margins: 8
-    delay: (typeof win !== "undefined" && win && win.tipWarm && !tip.visible) ? 0 : 400
+    delay: followPointer ? 0 : 400
     enabled: false
     font.family: "monospace"
     font.pixelSize: theme.bodySmall
@@ -59,43 +62,76 @@ ToolTip {
         NumberAnimation { property: "opacity"; from: 1.0; to: 0.0; duration: 100; easing.type: Easing.OutCubic }
     }
 
-    enter: (theme.reduceMotion || (typeof win !== "undefined" && win && win.tipWarm)) ? null : enterAnim
+    enter: theme.reduceMotion ? null : enterAnim
     exit: theme.reduceMotion ? null : exitAnim
 
+    Timer {
+        id: dwellTimer
+        interval: 400
+        repeat: false
+        onTriggered: {
+            if (!tip.followPointer || !tip.targetActive || tip.text.length === 0)
+                return
+            tip.pinnedX = tip.anchorX
+            tip.pinnedY = tip.anchorY
+            tip.pinnedReady = true
+            tip.open()
+        }
+    }
+
     function hideNow() {
+        dwellTimer.stop()
         exit = null
-        close()
+        if (visible) {
+            close()
+            if (visible)
+                opacity = 0
+        }
         exit = Qt.binding(function() { return theme.reduceMotion ? null : exitAnim })
     }
 
-    function pinFromAnchor() {
-        if (followPointer && visible && !pinnedReady) {
+    function onPointerMoved() {
+        if (!followPointer || !targetActive || visible)
+            return
+        if (Math.abs(anchorX - lastMoveX) > 3 || Math.abs(anchorY - lastMoveY) > 3) {
+            lastMoveX = anchorX
+            lastMoveY = anchorY
+            dwellTimer.restart()
+        }
+    }
+
+    onTargetActiveChanged: {
+        if (!followPointer)
+            return
+        if (targetActive && text.length > 0) {
+            lastMoveX = anchorX
+            lastMoveY = anchorY
+            dwellTimer.restart()
+        } else {
+            dwellTimer.stop()
+            if (visible)
+                close()
+        }
+    }
+    onTextChanged: {
+        if (followPointer && text.length === 0) {
+            dwellTimer.stop()
+            if (visible)
+                close()
+        }
+    }
+    onAnchorXChanged: onPointerMoved()
+    onAnchorYChanged: onPointerMoved()
+
+    onAboutToShow: {
+        tip.opacity = 1
+        if (followPointer && !pinnedReady) {
             pinnedX = anchorX
             pinnedY = anchorY
             pinnedReady = true
         }
-    }
-
-    onAnchorXChanged: if (followPointer && visible && !pinnedReady) Qt.callLater(pinFromAnchor)
-    onAnchorYChanged: if (followPointer && visible && !pinnedReady) Qt.callLater(pinFromAnchor)
-
-    onAboutToShow: {
-        if (followPointer) {
-            if (anchorX > 0 && anchorY > 0) {
-                pinnedX = anchorX
-                pinnedY = anchorY
-                pinnedReady = true
-            } else {
-                pinnedReady = false
-                Qt.callLater(pinFromAnchor)
-            }
-        }
         if (typeof win !== "undefined" && win && win.claimTip)
             win.claimTip(tip)
-    }
-    onAboutToHide: {
-        if (typeof win !== "undefined" && win && win.releaseTip)
-            win.releaseTip(tip, false)
     }
     onClosed: {
         pinnedReady = false
@@ -106,11 +142,8 @@ ToolTip {
     Connections {
         target: typeof win !== "undefined" ? win : null
         function onActiveChanged() {
-            if (win && !win.active) {
+            if (win && !win.active)
                 tip.hideNow()
-                if (win.releaseTip)
-                    win.releaseTip(tip, true)
-            }
         }
     }
 

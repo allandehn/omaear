@@ -2239,9 +2239,19 @@ void startUiTest(QQmlApplicationEngine &engine)
                           && qAbs(tipX - t->savedTip.x()) < 0.5
                           && qAbs(tipY - t->savedTip.y()) < 0.5,
                       "transient: Explore tile AppTip stays pinned while pointer moves slightly on cover");
+            t->hover(t->centerOf("explorePage.tileItemAt(1).coverArt") - QPointF(50, 40));
+        }},
+        {80, [t]() {
+            t->expect(!t->eval("explorePage.tileItemAt(1).tipItem.visible").toBool(),
+                      "transient: subsequent Explore tile hover starts cold (no immediate tip)");
             t->hover(t->centerOf("explorePage.tileItemAt(1).coverArt"));
         }},
-        {150, [t]() {
+        {200, [t]() {
+            t->expect(t->eval("!explorePage.tileItemAt(0).tipItem.visible"
+                              " && !explorePage.tileItemAt(1).tipItem.visible").toBool(),
+                      "transient: subsequent Explore tile AppTip still waits 400 ms after previous hover");
+        }},
+        {350, [t]() {
             const QPointF p1 = t->centerOf("explorePage.tileItemAt(1).coverArt");
             const double tip1W = t->eval("explorePage.tileItemAt(1).tipItem.width").toDouble();
             const double winW = t->eval("win.width").toDouble();
@@ -2249,17 +2259,17 @@ void startUiTest(QQmlApplicationEngine &engine)
                                        " + explorePage.tileItemAt(1).tipItem.width / 2").toDouble();
             const double ty1 = t->eval("explorePage.tileItemAt(1).mapToItem(null, 0, explorePage.tileItemAt(1).tipItem.y).y").toDouble();
             const double expectedCx1 = qBound(8.0, p1.x() - tip1W / 2.0, winW - tip1W - 8.0) + tip1W / 2.0;
-            const bool okWarm = t->eval("!explorePage.tileItemAt(0).tipItem.visible"
-                                        " && explorePage.tileItemAt(1).tipItem.visible"
-                                        " && explorePage.tileItemAt(1).tipItem.text.indexOf('13 episodes') >= 0").toBool()
+            const bool okSettled = t->eval("!explorePage.tileItemAt(0).tipItem.visible"
+                                           " && explorePage.tileItemAt(1).tipItem.visible"
+                                           " && explorePage.tileItemAt(1).tipItem.text.indexOf('13 episodes') >= 0").toBool()
                 && qAbs(cx1 - expectedCx1) <= 3.0 && ty1 > p1.y();
-            if (!okWarm)
-                qWarning() << "[uitest] tip1 warm diag: p1=" << p1 << "tip1W=" << tip1W
+            if (!okSettled)
+                qWarning() << "[uitest] tip1 settled diag: p1=" << p1 << "tip1W=" << tip1W
                            << "cx1=" << cx1 << "expectedCx1=" << expectedCx1 << "ty1=" << ty1
                            << "t0vis=" << t->eval("explorePage.tileItemAt(0).tipItem.visible").toBool()
                            << "t1vis=" << t->eval("explorePage.tileItemAt(1).tipItem.visible").toBool()
                            << "pinned=" << t->eval("explorePage.tileItemAt(1).tipItem.pinnedX + ',' + explorePage.tileItemAt(1).tipItem.pinnedY").toString();
-            t->expect(okWarm, "transient: warm handoff dismisses fading tip at once and centers next tile (< 400 ms)");
+            t->expect(okSettled, "transient: subsequent Explore tile AppTip opens after 400 ms centered at settled pointer");
             const bool hasExitFade = t->eval("explorePage.tileItemAt(1).tipItem.exit !== null").toBool();
             t->eval("theme.forceReduceMotion(true)");
             const bool noExitFade = t->eval("explorePage.tileItemAt(1).tipItem.exit === null").toBool();
