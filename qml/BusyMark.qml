@@ -19,6 +19,8 @@ Item {
     visible: shown
     implicitWidth: row.implicitWidth
     implicitHeight: row.implicitHeight
+    Accessible.role: Accessible.Indicator
+    Accessible.name: root.label.length > 0 ? root.label : "Loading"
 
     function syncDelay() {
         if (!active) {

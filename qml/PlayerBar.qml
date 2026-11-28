@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Controls.Material
 import QtQuick.Window
 
 Rectangle {
@@ -20,6 +19,8 @@ Rectangle {
     // Ascending picker order; values match backend kRates.
     readonly property var rateChoices: [0.75, 1.0, 1.25, 1.5, 1.75, 2.0]
     readonly property var speedPopupObject: speedPopup
+    readonly property Item playButtonItem: playButton
+    property int playClickCount: 0
 
     // Keyboard navigation: the bar's buttons, left to right, that are showing now.
     function navItems() {
@@ -250,6 +251,7 @@ Rectangle {
                         onClicked: bar.nudge(-15)
                     }
                     IconButton {
+                        id: playButton
                         // Size tier (play): shared centre line.
                         anchors.verticalCenter: parent.verticalCenter
                         icon.width: 27 * theme.textScale
@@ -261,8 +263,12 @@ Rectangle {
                                    : "media-playback-start-symbolic"
                         tip: backend.playerStatus === "playing" ? "Pause" : "Play"
                         busy: loadingNote.active
-                        enabled: !loadingNote.active
-                        onClicked: backend.togglePlayback()
+                        busyClickable: true
+                        enabled: true
+                        onClicked: {
+                            bar.playClickCount = bar.playClickCount + 1
+                            backend.togglePlayback()
+                        }
                     }
                     IconButton {
                         // Size tier (seek): shared centre line.

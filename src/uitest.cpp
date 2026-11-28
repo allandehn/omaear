@@ -157,6 +157,7 @@ struct UiTest {
     QElapsedTimer settleClock;
     bool sawBusy = false;
     int frozenAt = -1;
+    QPointF savedTip;
 
     QVariant eval(const QString &js)
     {
@@ -2224,8 +2225,8 @@ void startUiTest(QQmlApplicationEngine &engine)
                 qWarning() << "[uitest] tip0 pos diag: p0=" << p0 << "tipW=" << tipW << "winW=" << winW
                            << "actualX=" << actualX << "expectedX=" << expectedX << "ty=" << ty;
             t->expect(okPos, "transient: Explore tile AppTip anchors below pointer and clamps inside window");
-            t->frozenAt = qRound(t->eval("explorePage.tileItemAt(0).tipItem.x").toDouble() * 100.0);
-            t->dwellMs = qRound(t->eval("explorePage.tileItemAt(0).tipItem.y").toDouble() * 100.0);
+            t->savedTip = QPointF(t->eval("explorePage.tileItemAt(0).tipItem.x").toDouble(),
+                                  t->eval("explorePage.tileItemAt(0).tipItem.y").toDouble());
             t->hover(p0 + QPointF(16, 8));
         }},
         {100, [t]() {
@@ -2235,8 +2236,8 @@ void startUiTest(QQmlApplicationEngine &engine)
                                        " && explorePage.tileItemAt(0).tipItem.anchorY !== explorePage.tileItemAt(0).tipItem.pinnedY").toBool();
             t->expect(t->eval("explorePage.tileItemAt(0).tipItem.visible").toBool()
                           && moved
-                          && qAbs(tipX - t->frozenAt / 100.0) < 0.5
-                          && qAbs(tipY - t->dwellMs / 100.0) < 0.5,
+                          && qAbs(tipX - t->savedTip.x()) < 0.5
+                          && qAbs(tipY - t->savedTip.y()) < 0.5,
                       "transient: Explore tile AppTip stays pinned while pointer moves slightly on cover");
             t->hover(t->centerOf("explorePage.tileItemAt(1).coverArt"));
         }},
@@ -2279,11 +2280,48 @@ void startUiTest(QQmlApplicationEngine &engine)
             const double subW = t->eval("explorePage.previewSubscribeItem.width").toDouble();
             t->eval("explorePage.previewSubscribeItem.busy = true");
             const double subBusyW = t->eval("explorePage.previewSubscribeItem.width").toDouble();
-            const bool busyShown = t->eval("explorePage.previewSubscribeItem.busyMarkItem.visible").toBool();
+            const bool busyShown = t->eval("explorePage.previewSubscribeItem.busyMarkItem.visible"
+                                           " && explorePage.previewSubscribeItem.busyMarkItem.Accessible.name === 'Loading'").toBool();
             t->eval("explorePage.previewSubscribeItem.busy = false");
             t->expect(qAbs(subBusyW - subW) < 0.5 && busyShown,
-                      "transient: BusyMark inside busy IconButton keeps fixed button width");
+                      "transient: BusyMark inside busy IconButton keeps fixed width and exposes Accessible.name");
             t->key(Qt::Key_Escape);
+        }},
+        {250, [t]() {
+            t->expect(t->eval("!explore.previewOpen").toBool(), "transient: preview closed before busy badge check");
+            // 1. Subscribe badge stays enabled for tip hover; busy badge absorbs clicks without opening preview.
+            t->eval("explorePage.tileItemAt(0).subscribeItem.busy = true");
+            t->expect(t->eval("explorePage.tileItemAt(0).subscribeItem.busyMarkItem.visible"
+                              " && explorePage.tileItemAt(0).subscribeItem.enabled").toBool(),
+                      "transient: busy subscribe badge shows BusyMark while staying enabled");
+            t->click(t->centerOf("explorePage.tileItemAt(0).subscribeItem"), Qt::LeftButton);
+        }},
+        {300 + t->dwellMs, [t]() {
+            t->expect(t->eval("!explore.previewOpen").toBool(),
+                      "transient: clicking busy subscribe badge swallows click instead of opening preview");
+            t->eval("explorePage.tileItemAt(0).subscribeItem.busy = false");
+            t->eval("explorePage.tileItemAt(0).subscribeItem.tip = 'Subscribed'");
+            t->hover(t->centerOf("explorePage.tileItemAt(0).subscribeItem"));
+        }},
+        {450, [t]() {
+            t->expect(t->eval("explorePage.tileItemAt(0).subscribeItem.tipItem.visible"
+                              " && explorePage.tileItemAt(0).subscribeItem.tipItem.text === 'Subscribed'").toBool(),
+                      "transient: subscribe badge shows 'Subscribed' tooltip cleanly");
+            // 2. Busy play/pause button stays clickable during loading/buffering.
+            t->eval("playerBar.visible = true; playerBar.playButtonItem.busy = true");
+        }},
+        {100, [t]() {
+            t->expect(t->eval("playerBar.playButtonItem.busyMarkItem.visible"
+                              " && playerBar.playButtonItem.busyMarkItem.Accessible.name === 'Loading'").toBool(),
+                      "transient: play button shows BusyMark with Loading accessible name when busy");
+            t->frozenAt = t->eval("playerBar.playClickCount").toInt();
+            t->click(t->centerOf("playerBar.playButtonItem"), Qt::LeftButton);
+        }},
+        {300 + t->dwellMs, [t]() {
+            t->expect(t->eval("playerBar.playClickCount").toInt() == t->frozenAt + 1,
+                      "transient: clicking busy play/pause button still toggles playback");
+            t->eval("playerBar.playButtonItem.busy = false");
+            t->eval("playerBar.visible = Qt.binding(function() { return backend.playerEpisodeId !== 0 && !win.nowPlayingOpen })");
             themeRemove();
         }},
     };

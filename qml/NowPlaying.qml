@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Controls.Material
 import QtQuick.Window
 
 Item {
@@ -344,7 +343,8 @@ Item {
                                    : "media-playback-start-symbolic"
                         tip: backend.playerStatus === "playing" ? "Pause" : "Play"
                         busy: loadingNote.active
-                        enabled: !loadingNote.active
+                        busyClickable: true
+                        enabled: true
                         onClicked: backend.togglePlayback()
                     }
                     IconButton {

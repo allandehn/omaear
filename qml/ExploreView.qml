@@ -37,7 +37,7 @@ Item {
     }
     function searchItems() { return searchField.visible ? [searchField] : [] }
     function previewItems() {
-        return [previewSubscribe, previewBrowser, previewClose].filter(function(i) { return i.visible && i.enabled })
+        return [previewSubscribe, previewBrowser, previewClose].filter(function(i) { return i.visible && i.enabled && !i.busy })
     }
     function syncNavIndex() { kbdIndex = Math.max(0, Math.min(kbdIndex, navCount - 1)) }
     function setNavIndex(index) {
@@ -666,9 +666,8 @@ Item {
                             glyph: tile.model.subscribed ? win.inkOn(theme.accent) : theme.foreground
                             tip: tile.model.subscribed ? "Subscribed" : "Subscribe"
                             busy: tile.model.adding
-                            enabled: !tile.model.subscribed && !tile.model.adding
                             background: Item {}
-                            onClicked: explore.subscribe(tile.index)
+                            onClicked: if (!tile.model.subscribed && !tile.model.adding) explore.subscribe(tile.index)
                         }
                     }
                 }
@@ -753,6 +752,7 @@ Item {
                 text: tile.metaTip
             }
             readonly property var tipItem: tileTip
+            readonly property Item subscribeItem: subscribeButton
         }
     }
 
@@ -796,7 +796,6 @@ Item {
         PopupFadeIn { host: previewScrim }
         z: 5
         color: theme.menuScrim
-        readonly property real cardHeight: card.height
 
         Connections {
             target: explore
@@ -925,8 +924,8 @@ Item {
                                     caption: explore.preview.subscribed ? "Subscribed" : "Subscribe"
                                     glyph: explore.preview.subscribed ? theme.dim : theme.accent
                                     busy: explore.preview.adding === true
-                                    enabled: !explore.preview.subscribed && !explore.preview.adding
-                                    onClicked: explore.subscribePreview()
+                                    enabled: !explore.preview.subscribed
+                                    onClicked: if (!explore.preview.subscribed && !explore.preview.adding) explore.subscribePreview()
                                 }
                                 IconButton {
                                     id: previewBrowser
