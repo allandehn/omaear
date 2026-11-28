@@ -746,9 +746,9 @@ Item {
                 followPointer: true
                 anchorX: tileHover.point.position.x
                 anchorY: tileHover.point.position.y
-                visible: tileHover.hovered && win.pointerActive && !explore.previewOpen
-                         && !page.regionOpen && !subscribeButton.hovered && !tileMouse.pressed
-                         && (!win || win.active) && tile.metaTip.length > 0
+                targetActive: tileHover.hovered && win.pointerActive && !explore.previewOpen
+                              && !page.regionOpen && !subscribeButton.hovered && !tileMouse.pressed
+                              && (!win || win.active) && tile.metaTip.length > 0
                 text: tile.metaTip
             }
             readonly property var tipItem: tileTip

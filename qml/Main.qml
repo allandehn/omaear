@@ -236,31 +236,12 @@ ApplicationWindow {
 
     // The menu or popup that is open right now (AppMenu, player-bar popups).
     property var openPopup: null
-    // Single active hover tooltip + 400 ms warm-handoff state across AppTip instances.
+    // Single active hover tooltip across AppTip instances.
     property var activeTip: null
-    property bool tipWarm: false
-    Timer {
-        id: tipWarmTimer
-        interval: 400
-        repeat: false
-        onTriggered: win.tipWarm = false
-    }
     function claimTip(tip) {
-        tipWarmTimer.stop()
         if (activeTip && activeTip !== tip)
             activeTip.hideNow()
         activeTip = tip
-        tipWarm = true
-    }
-    function releaseTip(tip, coolNow) {
-        if (activeTip === tip && coolNow)
-            activeTip = null
-        if (coolNow) {
-            tipWarmTimer.stop()
-            tipWarm = false
-        } else if (tipWarm) {
-            tipWarmTimer.restart()
-        }
     }
     function clearTipClosed(tip) {
         if (activeTip === tip)
@@ -289,8 +270,6 @@ ApplicationWindow {
         if (activeTip)
             activeTip.hideNow()
         activeTip = null
-        tipWarmTimer.stop()
-        tipWarm = false
         if (openPopup && openPopup.visible && !popupContains(openPopup, x, y)) {
             if (rightButton && openPopup.closeNow !== undefined)
                 openPopup.closeNow()
@@ -309,8 +288,6 @@ ApplicationWindow {
             if (activeTip)
                 activeTip.hideNow()
             activeTip = null
-            tipWarmTimer.stop()
-            tipWarm = false
             closeAllPopups()
         }
     }

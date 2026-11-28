@@ -2810,6 +2810,123 @@ int runSelfTest(int argc, char **argv)
         settings.sync();
     }
 
+    // HTML entity decoding: named (Latin-1 / Nordic / punctuation), numeric, double-encoding, search, feed, DB migration.
+    {
+        const QString avistidIn = QStringLiteral(
+            "Alle politisk interesserede har gennem hele ugen v&aelig;ret optaget af, hvorfor Mette Frederiksen"
+            " i et interview valgte at bruge ordet &raquo;befolkningsudskiftning&laquo;. Ogs&aring; Hans Mortensen"
+            " og Arne Hardis: &raquo;Jeg er n&aring;et frem til, at det var med en meget bevidst hensigt, at hun"
+            " lagde dette depot frem til den videre ideologiske f&aelig;rd.&laquo;");
+        const QString avistidExpected = QStringLiteral(
+            "Alle politisk interesserede har gennem hele ugen været optaget af, hvorfor Mette Frederiksen"
+            " i et interview valgte at bruge ordet \u00BBbefolkningsudskiftning\u00AB. Også Hans Mortensen"
+            " og Arne Hardis: \u00BBJeg er nået frem til, at det var med en meget bevidst hensigt, at hun"
+            " lagde dette depot frem til den videre ideologiske færd.\u00AB");
+        check(decodeHtmlEntities(avistidIn) == avistidExpected,
+              "entities: decodeHtmlEntities decodes Danish Avistid excerpt");
+
+        const QString mixedIn = QStringLiteral(
+            "&AElig;&oslash;&Oslash;&Aring;&ndash;&mdash;&hellip;&rsquo;a&nbsp;b"
+            " &#230;&#xF8;&#146;&#x1F399; &amp;lt; &notanentity;");
+        const QString mixedExpected = QStringLiteral(
+            "ÆøØÅ\u2013\u2014\u2026\u2019a b"
+            " æø\u2019\U0001F399 &lt; &notanentity;");
+        check(decodeHtmlEntities(mixedIn) == mixedExpected,
+              "entities: Latin-1, Nordic, punctuation, numeric/Win1252, double-encode & unknown");
+
+        const QByteArray danishRss = R"(<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+<channel>
+  <title>Avistid &amp;ndash; Week&amp;nbsp;1</title>
+  <description><![CDATA[<p>Nyheder &amp;analyse: &laquo;F&aelig;lles&raquo;</p>]]></description>
+  <item>
+    <title>Med ryggen mod brandmuren &amp;mdash; del&amp;nbsp;1</title>
+    <guid>avistid-1</guid>
+    <description><![CDATA[<p>V&aelig;ret &raquo;n&aring;et&laquo; til f&aelig;rd.</p>]]></description>
+    <enclosure url="https://example.test/avistid-1.mp3" type="audio/mpeg"/>
+  </item>
+</channel>
+</rss>)";
+        QString feedErr;
+        const auto danishShow = parseFeed(danishRss, QUrl(QStringLiteral("https://example.test/avistid.xml")), &feedErr);
+        check(danishShow.has_value() && danishShow->episodes.size() == 1, "entities: parseFeed Danish feed parses");
+        if (danishShow && danishShow->episodes.size() == 1) {
+            check(danishShow->title == QStringLiteral("Avistid \u2013 Week 1"),
+                  "entities: parseFeed decodes show title");
+            check(danishShow->description == QStringLiteral("Nyheder &analyse: \u00ABFælles\u00BB"),
+                  "entities: parseFeed decodes show description");
+            check(danishShow->episodes.at(0).title == QStringLiteral("Med ryggen mod brandmuren \u2014 del 1"),
+                  "entities: parseFeed decodes episode title");
+            check(danishShow->episodes.at(0).description == QStringLiteral("Været \u00BBnået\u00AB til færd."),
+                  "entities: parseFeed decodes CDATA HTML episode description");
+        }
+
+        check(LibrarySearch::plainFromHtml(QStringLiteral("<p>&aelig;&oslash;&aring; &raquo;test&laquo;</p>"))
+                  == QStringLiteral("æøå \u00BBtest\u00AB"),
+              "entities: LibrarySearch::plainFromHtml decodes Danish & guillemet entities");
+
+        QTemporaryDir entDir;
+        if (entDir.isValid()) {
+            const QString dbPath = entDir.filePath(QStringLiteral("entities-migration.sqlite"));
+            {
+                Library seedLib(dbPath);
+                check(seedLib.isOpen(), "entities: migration fixture db opens");
+                ParsedShow show;
+                show.title = QStringLiteral("Show&nbsp;&aelig;");
+                show.author = QStringLiteral("S&oslash;ren &Aring;ge");
+                ParsedEpisode ep;
+                ep.guid = QStringLiteral("mig-1");
+                ep.title = QStringLiteral("Ep &raquo;Test&laquo;");
+                ep.description = QStringLiteral("V&aelig;ret n&aring;et til f&aelig;rd.");
+                ep.audioUrl = QStringLiteral("https://example.test/mig-1.mp3");
+                show.episodes.append(ep);
+                const qint64 sid = seedLib.upsertShow(QStringLiteral("https://example.test/mig.xml"), show);
+                check(sid > 0, "entities: migration fixture show inserted");
+            }
+            {
+                auto rawDb = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("entities-mig-raw"));
+                rawDb.setDatabaseName(dbPath);
+                if (rawDb.open()) {
+                    QSqlQuery rq(rawDb);
+                    rq.exec(QStringLiteral("DELETE FROM settings WHERE key = 'migration.htmlEntitiesV1'"));
+                    rawDb.close();
+                }
+            }
+            QSqlDatabase::removeDatabase(QStringLiteral("entities-mig-raw"));
+
+            {
+                Library migratedLib(dbPath);
+                check(migratedLib.isOpen(), "entities: migrated db reopens");
+                const auto shows = migratedLib.shows();
+                check(shows.size() == 1 && shows.at(0).title == QStringLiteral("Show æ")
+                          && shows.at(0).author == QStringLiteral("Søren Åge"),
+                      "entities: migration decodes existing show title and author");
+                if (!shows.isEmpty()) {
+                    const auto eps = migratedLib.episodes(shows.at(0).id);
+                    check(eps.size() == 1
+                              && eps.at(0).title == QStringLiteral("Ep \u00BBTest\u00AB")
+                              && eps.at(0).description == QStringLiteral("Været nået til færd."),
+                          "entities: migration decodes existing episode title and description");
+                }
+            }
+            {
+                auto chkDb = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("entities-mig-chk"));
+                chkDb.setDatabaseName(dbPath);
+                QString flag;
+                if (chkDb.open()) {
+                    QSqlQuery cq(chkDb);
+                    if (cq.exec(QStringLiteral("SELECT value FROM settings WHERE key = 'migration.htmlEntitiesV1'"))
+                        && cq.next()) {
+                        flag = cq.value(0).toString();
+                    }
+                    chkDb.close();
+                }
+                check(flag == QStringLiteral("1"), "entities: migration records completion flag");
+            }
+            QSqlDatabase::removeDatabase(QStringLiteral("entities-mig-chk"));
+        }
+    }
+
     g_fails += runParallelRefreshSelfTest();
 
     if (g_fails == 0) {
