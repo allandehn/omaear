@@ -9,12 +9,17 @@ Button {
     property color glyph: enabled ? theme.foreground : theme.muted
     // Small notice dot at the top-right of the icon (e.g. an update on Info).
     property bool dot: false
+    // Tier 3 in-button busy state: replaces icon/caption with BusyMark and absorbs clicks.
+    property bool busy: false
+    readonly property var busyMarkItem: busyMark
     // Keyboard navigation ring (shelf top bar / player bar). Set by Main.qml.
     property bool kbdFocus: false
 
     // Arrow/Tab navigation is driven by Main.qml; buttons never take Qt focus.
     focusPolicy: Qt.NoFocus
     onVisibleChanged: if (!visible) kbdFocus = false
+    onBusyChanged: if (contentItem) contentItem.visible = !busy
+    Component.onCompleted: if (contentItem) contentItem.visible = !busy
 
     flat: true
     hoverEnabled: true
@@ -65,8 +70,27 @@ Button {
         y: control.height / 2 - control.icon.height / 2 - height * 0.4
     }
 
+    BusyMark {
+        id: busyMark
+        anchors.centerIn: parent
+        active: control.busy
+        glyphColor: theme.accent
+        pixelSize: Math.max(theme.body, Math.round(control.icon.height))
+    }
+
+    MouseArea {
+        anchors.fill: parent
+        visible: control.busy
+        enabled: control.busy
+        acceptedButtons: Qt.AllButtons
+        hoverEnabled: true
+        cursorShape: Qt.WaitCursor
+        onPressed: function(mouse) { mouse.accepted = true }
+        onClicked: function(mouse) { mouse.accepted = true }
+    }
+
     AppTip {
-        visible: control.hovered && !control.down && control.tip.length > 0
+        visible: control.hovered && !control.down && !control.busy && control.tip.length > 0
                  && (typeof win === "undefined" || !win || win.active)
         text: control.tip
     }

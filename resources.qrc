@@ -23,6 +23,7 @@
         <file alias="SearchView.qml">qml/SearchView.qml</file>
         <file alias="NowPlaying.qml">qml/NowPlaying.qml</file>
         <file alias="IconButton.qml">qml/IconButton.qml</file>
+        <file alias="BusyMark.qml">qml/BusyMark.qml</file>
         <file alias="StatusNote.qml">qml/StatusNote.qml</file>
         <file alias="WheelSteps.qml">qml/WheelSteps.qml</file>
         <file alias="SelectableText.qml">qml/SelectableText.qml</file>

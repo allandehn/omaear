@@ -236,6 +236,36 @@ ApplicationWindow {
 
     // The menu or popup that is open right now (AppMenu, player-bar popups).
     property var openPopup: null
+    // Single active hover tooltip + 400 ms warm-handoff state across AppTip instances.
+    property var activeTip: null
+    property bool tipWarm: false
+    Timer {
+        id: tipWarmTimer
+        interval: 400
+        repeat: false
+        onTriggered: win.tipWarm = false
+    }
+    function claimTip(tip) {
+        tipWarmTimer.stop()
+        if (activeTip && activeTip !== tip)
+            activeTip.hideNow()
+        activeTip = tip
+        tipWarm = true
+    }
+    function releaseTip(tip, coolNow) {
+        if (activeTip === tip && coolNow)
+            activeTip = null
+        if (coolNow) {
+            tipWarmTimer.stop()
+            tipWarm = false
+        } else if (tipWarm) {
+            tipWarmTimer.restart()
+        }
+    }
+    function clearTipClosed(tip) {
+        if (activeTip === tip)
+            activeTip = null
+    }
 
     // One place that closes every menu and popup when the view or layout
     // changes (page, history step, shelf list/gallery, dialogs, Info, focus loss).
@@ -256,6 +286,11 @@ ApplicationWindow {
     // A right-press outside swaps menus at once (no fade), so the new target's
     // menu can open on the same click; left/middle presses get the normal fade.
     function closePopupsAt(x, y, rightButton) {
+        if (activeTip)
+            activeTip.hideNow()
+        activeTip = null
+        tipWarmTimer.stop()
+        tipWarm = false
         if (openPopup && openPopup.visible && !popupContains(openPopup, x, y)) {
             if (rightButton && openPopup.closeNow !== undefined)
                 openPopup.closeNow()
@@ -268,10 +303,16 @@ ApplicationWindow {
     onCurrentPageChanged: closeAllPopups()
     onHistoryIndexChanged: closeAllPopups()
     onActiveChanged: {
-        if (active)
+        if (active) {
             theme.refreshRounding()
-        else
+        } else {
+            if (activeTip)
+                activeTip.hideNow()
+            activeTip = null
+            tipWarmTimer.stop()
+            tipWarm = false
             closeAllPopups()
+        }
     }
     Connections {
         target: backend

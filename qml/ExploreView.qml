@@ -58,6 +58,8 @@ Item {
     readonly property Item glideRingItem: glideRing
     readonly property Item previewCardItem: previewCard
     readonly property real previewCardHeight: previewCard.height
+    readonly property string previewMetaText: previewMeta.text
+    readonly property Item previewSubscribeItem: previewSubscribe
     function typeIntoSearch(text) {
         searchField.forceActiveFocus()
         searchField.insert(searchField.cursorPosition, text)
@@ -167,22 +169,21 @@ Item {
             topPadding: 10
             bottomPadding: 10
             leftPadding: 10
-            // Room inside the box for the loading spinner and the clear button.
-            rightPadding: 10 + clearButton.width + (spinner.visible ? spinner.width + 4 : 0)
+            // Room inside the box for the loading mark and the clear button.
+            rightPadding: 10 + clearButton.width + (spinner.visible ? spinner.width + 6 : 0)
                           + (actionHint.visible ? actionHint.implicitWidth + 8 : 0)
             verticalAlignment: TextInput.AlignVCenter
             Material.accent: theme.accent
 
-            BusyIndicator {
+            BusyMark {
                 id: spinner
                 anchors.right: clearButton.left
-                anchors.rightMargin: 2
+                anchors.rightMargin: 6
                 anchors.verticalCenter: parent.verticalCenter
-                width: 24 * theme.textScale
-                height: width
-                running: explore.loading
-                visible: explore.loading
-                Material.accent: theme.accent
+                active: explore.loading
+                delayMs: 200
+                pixelSize: theme.body
+                glyphColor: theme.accent
             }
 
             // Clear: only while there is text; empties the box and brings the hint back.
@@ -381,11 +382,14 @@ Item {
         font.pixelSize: theme.body
         font.weight: Font.Normal
     }
-    BusyIndicator {
+    BusyMark {
         anchors.centerIn: parent
-        visible: grid.count === 0 && explore.loading
-        running: visible
-        Material.accent: theme.accent
+        active: grid.count === 0 && explore.loading
+        delayMs: 200
+        label: explore.query.trim().length > 0 ? "Searching\u2026" : "Loading\u2026"
+        pixelSize: theme.heading
+        glyphColor: theme.accent
+        labelColor: theme.dim
     }
 
     // Region / search switches reset the results model, which destroys every tile and
@@ -656,21 +660,15 @@ Item {
                         IconButton {
                             id: subscribeButton
                             anchors.fill: parent
-                            visible: !tile.model.adding
                             icon.source: theme.iconBase + (tile.model.subscribed ? "status-check.svg" : "add-symbolic.svg")
                             icon.width: 16 * theme.textScale
                             icon.height: 16 * theme.textScale
                             glyph: tile.model.subscribed ? win.inkOn(theme.accent) : theme.foreground
                             tip: tile.model.subscribed ? "Subscribed" : "Subscribe"
+                            busy: tile.model.adding
+                            enabled: !tile.model.subscribed && !tile.model.adding
                             background: Item {}
                             onClicked: explore.subscribe(tile.index)
-                        }
-                        BusyIndicator {
-                            anchors.fill: parent
-                            anchors.margins: 2
-                            visible: tile.model.adding
-                            running: visible
-                            Material.accent: theme.accent
                         }
                     }
                 }
@@ -738,14 +736,17 @@ Item {
 
             readonly property string metaTip: {
                 var parts = []
-                if (tile.model.genre) parts.push(tile.model.genre)
+                if (tile.model.released > 0) parts.push("Latest " + page.day(tile.model.released))
                 var n = tile.model.trackCount || 0
                 if (n > 0) parts.push(n + (n === 1 ? " episode" : " episodes"))
-                if (tile.model.released > 0) parts.push("Latest " + page.day(tile.model.released))
+                if (tile.model.genre) parts.push(tile.model.genre)
                 return parts.join(" \u00b7 ")
             }
             AppTip {
                 id: tileTip
+                followPointer: true
+                anchorX: tileHover.point.position.x
+                anchorY: tileHover.point.position.y
                 visible: tileHover.hovered && win.pointerActive && !explore.previewOpen
                          && !page.regionOpen && !subscribeButton.hovered && !tileMouse.pressed
                          && (!win || win.active) && tile.metaTip.length > 0
@@ -899,6 +900,7 @@ Item {
                                 }
                             }
                             Text {
+                                id: previewMeta
                                 width: parent.width
                                 color: theme.dim
                                 font.pixelSize: theme.caption
@@ -907,11 +909,11 @@ Item {
                                 text: {
                                     var p = explore.preview
                                     var parts = []
-                                    if (p.genre) parts.push(p.genre)
+                                    if (p.released) parts.push("Latest " + page.day(p.released))
                                     var n = p.trackCount || p.feedEpisodes || 0
                                     if (n > 0) parts.push(n + (n === 1 ? " episode" : " episodes"))
-                                    if (p.released) parts.push("Latest " + page.day(p.released))
-                                    return parts.join(" · ")
+                                    if (p.genre) parts.push(p.genre)
+                                    return parts.join(" \u00b7 ")
                                 }
                             }
                             Item { width: 1; height: 6 }
@@ -919,19 +921,12 @@ Item {
                                 spacing: 10
                                 IconButton {
                                     id: previewSubscribe
-                                    visible: !explore.preview.adding
                                     icon.source: theme.iconBase + (explore.preview.subscribed ? "status-check.svg" : "add-symbolic.svg")
                                     caption: explore.preview.subscribed ? "Subscribed" : "Subscribe"
                                     glyph: explore.preview.subscribed ? theme.dim : theme.accent
-                                    enabled: !explore.preview.subscribed
+                                    busy: explore.preview.adding === true
+                                    enabled: !explore.preview.subscribed && !explore.preview.adding
                                     onClicked: explore.subscribePreview()
-                                }
-                                BusyIndicator {
-                                    visible: explore.preview.adding === true
-                                    running: visible
-                                    width: 32 * theme.textScale
-                                    height: width
-                                    Material.accent: theme.accent
                                 }
                                 IconButton {
                                     id: previewBrowser
@@ -953,12 +948,13 @@ Item {
                         wrapMode: TextEdit.Wrap
                     }
 
-                    Text {
-                        visible: explore.previewLoading
-                        text: "Loading episodes…"
-                        color: theme.dim
-                        font.pixelSize: theme.caption
-                        font.weight: Font.Normal
+                    BusyMark {
+                        active: explore.previewLoading
+                        delayMs: 200
+                        label: "Loading episodes\u2026"
+                        pixelSize: theme.caption
+                        glyphColor: theme.accent
+                        labelColor: theme.dim
                     }
                     Text {
                         visible: !explore.previewLoading && (explore.preview.feedError || "") !== ""

@@ -2209,20 +2209,80 @@ void startUiTest(QQmlApplicationEngine &engine)
                       "transient: Explore tile AppTip waits before 400 ms delay");
         }},
         {350, [t]() {
-            t->expect(t->eval("explorePage.tileItemAt(0).tipItem.visible"
-                              " && explorePage.tileItemAt(0).tipItem.delay === 400"
-                              " && explorePage.tileItemAt(0).tipItem.text.indexOf('Technology') >= 0"
-                              " && explorePage.tileItemAt(0).tipItem.text.indexOf('12 episodes') >= 0"
-                              " && explorePage.tileItemAt(0).tipItem.text.indexOf('Latest ') >= 0").toBool(),
-                      "transient: Explore tile AppTip shows category, count, and latest date after 400 ms");
+            t->expect(t->eval("(function(){ var t0 = explorePage.tileItemAt(0), tip = t0.tipItem;"
+                              " var txt = tip.text, iL = txt.indexOf('Latest '), iE = txt.indexOf('12 episodes'), iT = txt.indexOf('Technology');"
+                              " return tip.visible && iL >= 0 && iE > iL && iT > iE })()").toBool(),
+                      "transient: Explore tile AppTip shows Latest, episode count, and Category after 400 ms");
+            const QPointF p0 = t->centerOf("explorePage.tileItemAt(0).coverArt");
+            const double tipW = t->eval("explorePage.tileItemAt(0).tipItem.width").toDouble();
+            const double winW = t->eval("win.width").toDouble();
+            const double actualX = t->eval("explorePage.tileItemAt(0).mapToItem(null, explorePage.tileItemAt(0).tipItem.x, 0).x").toDouble();
+            const double expectedX = qBound(8.0, p0.x() - tipW / 2.0, winW - tipW - 8.0);
+            const double ty = t->eval("explorePage.tileItemAt(0).mapToItem(null, 0, explorePage.tileItemAt(0).tipItem.y).y").toDouble();
+            const bool okPos = qAbs(actualX - expectedX) <= 3.0 && actualX >= 8.0 && ty > p0.y() && ty >= 8.0;
+            if (!okPos)
+                qWarning() << "[uitest] tip0 pos diag: p0=" << p0 << "tipW=" << tipW << "winW=" << winW
+                           << "actualX=" << actualX << "expectedX=" << expectedX << "ty=" << ty;
+            t->expect(okPos, "transient: Explore tile AppTip anchors below pointer and clamps inside window");
+            t->frozenAt = qRound(t->eval("explorePage.tileItemAt(0).tipItem.x").toDouble() * 100.0);
+            t->dwellMs = qRound(t->eval("explorePage.tileItemAt(0).tipItem.y").toDouble() * 100.0);
+            t->hover(p0 + QPointF(16, 8));
+        }},
+        {100, [t]() {
+            const double tipX = t->eval("explorePage.tileItemAt(0).tipItem.x").toDouble();
+            const double tipY = t->eval("explorePage.tileItemAt(0).tipItem.y").toDouble();
+            const bool moved = t->eval("explorePage.tileItemAt(0).tipItem.anchorX !== explorePage.tileItemAt(0).tipItem.pinnedX"
+                                       " && explorePage.tileItemAt(0).tipItem.anchorY !== explorePage.tileItemAt(0).tipItem.pinnedY").toBool();
+            t->expect(t->eval("explorePage.tileItemAt(0).tipItem.visible").toBool()
+                          && moved
+                          && qAbs(tipX - t->frozenAt / 100.0) < 0.5
+                          && qAbs(tipY - t->dwellMs / 100.0) < 0.5,
+                      "transient: Explore tile AppTip stays pinned while pointer moves slightly on cover");
+            t->hover(t->centerOf("explorePage.tileItemAt(1).coverArt"));
+        }},
+        {150, [t]() {
+            const QPointF p1 = t->centerOf("explorePage.tileItemAt(1).coverArt");
+            const double tip1W = t->eval("explorePage.tileItemAt(1).tipItem.width").toDouble();
+            const double winW = t->eval("win.width").toDouble();
+            const double cx1 = t->eval("explorePage.tileItemAt(1).mapToItem(null, explorePage.tileItemAt(1).tipItem.x, 0).x"
+                                       " + explorePage.tileItemAt(1).tipItem.width / 2").toDouble();
+            const double ty1 = t->eval("explorePage.tileItemAt(1).mapToItem(null, 0, explorePage.tileItemAt(1).tipItem.y).y").toDouble();
+            const double expectedCx1 = qBound(8.0, p1.x() - tip1W / 2.0, winW - tip1W - 8.0) + tip1W / 2.0;
+            const bool okWarm = t->eval("!explorePage.tileItemAt(0).tipItem.visible"
+                                        " && explorePage.tileItemAt(1).tipItem.visible"
+                                        " && explorePage.tileItemAt(1).tipItem.text.indexOf('13 episodes') >= 0").toBool()
+                && qAbs(cx1 - expectedCx1) <= 3.0 && ty1 > p1.y();
+            if (!okWarm)
+                qWarning() << "[uitest] tip1 warm diag: p1=" << p1 << "tip1W=" << tip1W
+                           << "cx1=" << cx1 << "expectedCx1=" << expectedCx1 << "ty1=" << ty1
+                           << "t0vis=" << t->eval("explorePage.tileItemAt(0).tipItem.visible").toBool()
+                           << "t1vis=" << t->eval("explorePage.tileItemAt(1).tipItem.visible").toBool()
+                           << "pinned=" << t->eval("explorePage.tileItemAt(1).tipItem.pinnedX + ',' + explorePage.tileItemAt(1).tipItem.pinnedY").toString();
+            t->expect(okWarm, "transient: warm handoff dismisses fading tip at once and centers next tile (< 400 ms)");
+            const bool hasExitFade = t->eval("explorePage.tileItemAt(1).tipItem.exit !== null").toBool();
+            t->eval("theme.forceReduceMotion(true)");
+            const bool noExitFade = t->eval("explorePage.tileItemAt(1).tipItem.exit === null").toBool();
+            t->eval("theme.forceReduceMotion(false)");
+            t->expect(hasExitFade && noExitFade,
+                      "transient: AppTip uses exit fade normally and disables motion under reduceMotion");
             t->eval("explore.openPreview(0)");
         }},
         {300, [t]() {
             const double expectedH = t->eval("Math.min(explorePage.height - 48,"
                                              " Math.max(Math.round(480 * theme.textScale), Math.round(explorePage.height * 0.78)))").toDouble();
             const double actualH = t->eval("explorePage.previewCardHeight").toDouble();
-            t->expect(qAbs(actualH - expectedH) < 1.0 && !t->eval("explorePage.tileItemAt(0).tipItem.visible").toBool(),
-                      "transient: Explore preview keeps fixed proportional height and hides tile tooltip");
+            const bool metaOrder = t->eval("(function(){ var txt = explorePage.previewMetaText;"
+                                           " var iL = txt.indexOf('Latest '), iE = txt.indexOf('12 episodes'), iT = txt.indexOf('Technology');"
+                                           " return iL >= 0 && iE > iL && iT > iE })()").toBool();
+            t->expect(qAbs(actualH - expectedH) < 1.0 && !t->eval("explorePage.tileItemAt(1).tipItem.visible").toBool() && metaOrder,
+                      "transient: Explore preview keeps fixed proportional height, hides tile tip, and matches metadata order");
+            const double subW = t->eval("explorePage.previewSubscribeItem.width").toDouble();
+            t->eval("explorePage.previewSubscribeItem.busy = true");
+            const double subBusyW = t->eval("explorePage.previewSubscribeItem.width").toDouble();
+            const bool busyShown = t->eval("explorePage.previewSubscribeItem.busyMarkItem.visible").toBool();
+            t->eval("explorePage.previewSubscribeItem.busy = false");
+            t->expect(qAbs(subBusyW - subW) < 0.5 && busyShown,
+                      "transient: BusyMark inside busy IconButton keeps fixed button width");
             t->key(Qt::Key_Escape);
             themeRemove();
         }},

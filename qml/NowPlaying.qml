@@ -343,16 +343,9 @@ Item {
                                    ? "media-playback-pause-symbolic"
                                    : "media-playback-start-symbolic"
                         tip: backend.playerStatus === "playing" ? "Pause" : "Play"
+                        busy: loadingNote.active
+                        enabled: !loadingNote.active
                         onClicked: backend.togglePlayback()
-                        BusyIndicator {
-                            // Play pressed, no audio yet: a ring around the glyph.
-                            anchors.centerIn: parent
-                            width: parent.implicitHeight - 4
-                            height: width
-                            visible: loadingNote.active
-                            running: visible
-                            Material.accent: theme.accent
-                        }
                     }
                     IconButton {
                         // Size tier (seek): shared centre line.
