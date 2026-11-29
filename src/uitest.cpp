@@ -2348,9 +2348,9 @@ void startUiTest(QQmlApplicationEngine &engine)
         }},
         {100, [t]() {
             t->expect(t->eval("!playerBar.playButtonItem.busyMarkItem.visible"
-                              " && playerBar.playButtonItem.effectiveGlyph.toString() === theme.muted.toString()"
+                              " && playerBar.playButtonItem.effectiveGlyph.toString() === theme.foreground.toString()"
                               " && playerBar.playButtonItem.busyClickable === true").toBool(),
-                      "transient: busy play button keeps a dimmed glyph, no Braille, and stays clickable");
+                      "transient: busy play button keeps a bright glyph, no Braille, and stays clickable");
             t->frozenAt = t->eval("playerBar.playClickCount").toInt();
             t->click(t->centerOf("playerBar.playButtonItem"), Qt::LeftButton);
         }},

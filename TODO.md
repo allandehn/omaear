@@ -28,8 +28,7 @@ Planned work and ideas for OmaEar.
 
 ## Done
 
-- [x] **Steady refresh button while busy** — While feeds update, the Shelf and show-page Refresh buttons keep their normal refresh glyph, dimmed like a disabled control, at the same size, and absorb clicks (tooltip hidden). They no longer swap to a stop square or a Braille frame. Progress stays in the status pill (“Updating…”, then a green check or error, then auto-dismiss). Icon-only buttons in general follow this rule; Braille remains for inline text loading and text buttons.
-
+- [x] **Steady refresh button while busy** — While feeds update, the Shelf and show-page Refresh buttons keep their normal refresh glyph, dimmed like a disabled control, at the same size, and absorb clicks (tooltip hidden). They no longer swap to a stop square or a Braille frame. Progress stays in the status pill (“Updating…”, then a green check or error, then auto-dismiss). Other icon-only buttons follow the same rule, except busyClickable ones (Play) stay bright and clickable. Braille remains for inline text loading and text buttons.
 
 - [x] **Smaller binary (0.4.15)** — The release package is already stripped: `packaging/PKGBUILD` leaves makepkg's default `strip` option on (`options` only sets `!debug`), and `usr/bin/omaear` in `omaear-0.4.15-1-x86_64.pkg.tar.zst` is reported as `stripped`.
 

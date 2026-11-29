@@ -9,14 +9,15 @@ Button {
     property color glyph: enabled ? theme.foreground : theme.muted
     // Small notice dot at the top-right of the icon (e.g. an update on Info).
     property bool dot: false
-    // Tier 3 in-button busy state. Icon-only buttons keep their normal glyph,
-    // dimmed like a disabled control (one Braille frame at icon size reads as a
-    // blob). Text buttons may hide the label and show BusyMark. Clicks are
-    // absorbed unless busyClickable is set (e.g. Play/Pause while buffering).
+    // Tier 3 in-button busy state. Icon-only buttons keep their normal glyph
+    // (one Braille frame at icon size reads as a blob). Non-clickable busy
+    // buttons are dimmed like a disabled control; busyClickable ones (e.g.
+    // Play/Pause while buffering) stay bright and keep receiving clicks.
+    // Text buttons may hide the label and show BusyMark.
     property bool busy: false
     property bool busyClickable: false
     readonly property bool iconOnly: caption.length === 0
-    readonly property color effectiveGlyph: (!enabled || (busy && iconOnly)) ? theme.muted : glyph
+    readonly property color effectiveGlyph: (!enabled || (busy && iconOnly && !busyClickable)) ? theme.muted : glyph
     readonly property var busyMarkItem: busyMark
     readonly property var tipItem: buttonTip
     // Keyboard navigation ring (shelf top bar / player bar). Set by Main.qml.
