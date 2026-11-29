@@ -6,7 +6,14 @@ Planned work and ideas for OmaEar.
 
 - [ ] **Shelf right-click menu** — The menu stays where it opened, shows the podcast's name as a title, and every action stays tied to that podcast even if the Shelf reorders underneath; it closes if that podcast disappears.
 - [ ] **In progress page** — A page listing every started but unfinished episode across all podcasts (newest listened first), with the same covers, keys and right-click menu as the Queue; Enter resumes where you left off.
-- [ ] **Smaller binary** — Strip the release binary.
+- [ ] **Plain-text episode rows (#48)** — Set `textFormat: Text.PlainText` on the title/description `Text` items in `ShowView.qml` and `QueueView.qml` so decoded show notes cannot be parsed as HTML.
+- [ ] **Search apostrophes (#48)** — `LibrarySearch::fold` does not map typographic apostrophes (`’` / `&rsquo;` → U+2019) to a straight `'`, so a typed query like `don't` misses titles that were decoded to a curly quote.
+- [ ] **Library open failure is silent (#48)** — If `Library` fails to open, `main.cpp` returns exit code 1 with no message, even though `Library::error()` has the reason. Print it to stderr (and a notice if possible).
+- [ ] **Explore Subscribe leaves a stale nav index (#47)** — `ExploreView.previewItems()` drops a button when it becomes `busy`, so keyboard focus can land on the wrong control after preview Subscribe turns busy.
+- [ ] **Nav UI test flakes on a fresh box clone** — Two Explore checks fail intermittently under `QT_QPA_PLATFORM=offscreen` in a clean clone on the box (timing); the same run passed on the Beelink.
+- [ ] **Old player after the #45 app-id rename** — A pre-rename background player (`com.github.allanjorch.podcast` / `.Player`) may still be running after the upgrade; OmaEar already warns and refuses to start until it is quit (`pkill -f podcast`). Check whether one is still lingering.
+- [ ] **Refresh icon looks weird while a refresh is running** — Check the two places the refresh glyph is swapped or overlaid during a run: the Shelf and show-page buttons keep `view-refresh-symbolic` and set `glyph` to `"transparent"`, then stack `stop-symbolic.svg` on top (`qml/ShelfView.qml`, `qml/ShowView.qml`); the status pill shows a still `status-refresh.svg` via `theme.tintedSvg` (`qml/Main.qml`).
+- [ ] **“Updating…” does not show on launch** — Launch auto-refresh is a quiet run: `Backend::maybeAutoRefreshOnLaunch()` sets `m_launchRefresh` around `refreshAll()`, `enqueue()` copies that into `m_runQuiet`, and `updateRunStatus()` returns without setting the “Updating…” status (`src/backend.cpp`). The status pill also treats `backend.refreshQuiet` as not busy (`qml/Main.qml`). A `paralleltest` check expects “launch refresh shows no progress pill.” If the text should appear on launch, that quiet path is what to change.
 
 ## Nice to have
 
@@ -20,6 +27,12 @@ Planned work and ideas for OmaEar.
 - [ ] **`libmpv` playback engine** — Replace `QMediaPlayer` + `GrowingMediaDevice` + external `pipewire -c` mono filter-chain with `libmpv` (native HTTP range seeking, caching, speed, and mono downmix).
 
 ## Done
+
+- [x] **Smaller binary (0.4.15)** — The release package is already stripped: `packaging/PKGBUILD` leaves makepkg's default `strip` option on (`options` only sets `!debug`), and `usr/bin/omaear` in `omaear-0.4.15-1-x86_64.pkg.tar.zst` is reported as `stripped`.
+
+- [x] **HTML entity decoding (0.4.15)** — Thread-safe HTML 4.01 + `apos` named entity and numeric reference decoding (including Danish/Nordic letters and guillemets) in feed parsing (`src/feed.cpp`), local search (`src/search.cpp`), and a one-time idempotent SQLite migration (`migration.htmlEntitiesV1` in `src/library.cpp`) for already-stored shows and episodes.
+
+- [x] **Transient surfaces & themed input menus (0.4.15)** — Themed Cut/Copy/Paste/Select All right-click menu on text inputs (`AppTextField` / `TextFieldMenu`, Qt 6.9+); live `shell.toml` + `~/.config/omarchy/shell.toml` tokens and Hyprland `animations:enabled` (`reduceMotion`) across menus, popups, dialogs, and tooltips; global `Space` play/pause shortcut blocked while menus/popups are open; fixed-proportion scrollable Explore preview card; Explore cover hover metadata tooltip (`Latest · N episodes · Category`) centered under the settled pointer with a 400 ms dwell timer and 80 ms / 100 ms fades; monospace Braille `BusyMark` replacing `Material.BusyIndicator` (fixed-width busy buttons, Play/Pause stays clickable while buffering, non-clickable busy buttons swallow clicks).
 
 - [x] **Instant pages everywhere** — Unified all page covers (`EpisodeView`, `QueueView`, `NowPlaying`, `PlayerBar`, and `Backend::openShowCover`/`openEpisodeCover`) onto memory/disk-thumb cached `CoverImage` + `image://covers/`, skipped redundant `prewarmCovers` / `syncEpisodeModel` work for warm shows and direct `openEpisode` opens, resolved `LibrarySearch::scopeTitle` without eager indexing, deferred `SearchView` index warming past first paint, cached linkified notes and scroll offsets in `EpisodeView`, and added `CoverCache` page-switch timing + `uitest` checks (`OMAEAR_UI_TEST_INSTANT=pages`).
 
