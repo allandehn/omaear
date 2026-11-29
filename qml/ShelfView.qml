@@ -276,40 +276,25 @@ Item {
             }
             IconButton {
                 id: refreshButton
+                objectName: "shelfRefresh"
                 visible: actions.hasShows
-                // While feeds update this is the stop control: our own stop glyph at
-                // the same size, never dimmed or spinning. The status pill shows a
-                // still refresh icon and the Updating… text. A click stops the run.
-                readonly property bool stopMode: backend.busy
-                // The theme glyph stays put and turns clear; our stop glyph sits on
-                // top. Swapping icon.name/icon.source on the button could leave the
-                // old image showing when the theme lacks the name.
-                icon.name: "view-refresh-symbolic"
-                tip: stopMode ? "Stop refreshing"
-                     : backend.lastRefreshLabel.length
+                // Icon-only: keep the refresh glyph, dimmed like a disabled
+                // control, and absorb clicks. Progress is the status pill.
+                busy: backend.busy
+                icon.source: theme.iconBase + "view-refresh-symbolic.svg"
+                tip: backend.lastRefreshLabel.length
                      ? ("Refresh feeds — " + backend.lastRefreshLabel + "  ·  Ctrl+click reloads artwork")
                      : "Refresh feeds  ·  Ctrl+click reloads artwork"
                 enabled: true
-                glyph: stopMode ? "transparent" : theme.foreground
                 property bool reloadArtwork: false
                 onPressedChanged: {
-                    if (pressed)
+                    if (pressed && !busy)
                         reloadArtwork = backend.controlHeld()
                 }
                 onClicked: {
-                    if (stopMode)
-                        backend.stopRefresh()
-                    else
-                        backend.refreshAll(reloadArtwork)
-                }
-                Image {
-                    id: stopGlyph
-                    anchors.centerIn: parent
-                    visible: refreshButton.stopMode
-                    width: refreshButton.icon.width
-                    height: refreshButton.icon.height
-                    sourceSize: Qt.size(width, height)
-                    source: theme.tintedIcon("stop-symbolic.svg", theme.foreground, theme.rounding > 0)
+                    if (busy)
+                        return
+                    backend.refreshAll(reloadArtwork)
                 }
             }
             // Add a podcast: opens Find new podcasts (search, or paste a feed URL there).
