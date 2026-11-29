@@ -9,10 +9,14 @@ Button {
     property color glyph: enabled ? theme.foreground : theme.muted
     // Small notice dot at the top-right of the icon (e.g. an update on Info).
     property bool dot: false
-    // Tier 3 in-button busy state: replaces icon/caption with BusyMark and absorbs clicks
-    // unless busyClickable is set (e.g. Play/Pause remains clickable during buffering).
+    // Tier 3 in-button busy state. Icon-only buttons keep their normal glyph,
+    // dimmed like a disabled control (one Braille frame at icon size reads as a
+    // blob). Text buttons may hide the label and show BusyMark. Clicks are
+    // absorbed unless busyClickable is set (e.g. Play/Pause while buffering).
     property bool busy: false
     property bool busyClickable: false
+    readonly property bool iconOnly: caption.length === 0
+    readonly property color effectiveGlyph: (!enabled || (busy && iconOnly)) ? theme.muted : glyph
     readonly property var busyMarkItem: busyMark
     readonly property var tipItem: buttonTip
     // Keyboard navigation ring (shelf top bar / player bar). Set by Main.qml.
@@ -21,8 +25,13 @@ Button {
     // Arrow/Tab navigation is driven by Main.qml; buttons never take Qt focus.
     focusPolicy: Qt.NoFocus
     onVisibleChanged: if (!visible) kbdFocus = false
-    onBusyChanged: if (contentItem) contentItem.visible = !busy
-    Component.onCompleted: if (contentItem) contentItem.visible = !busy
+    function syncContent() {
+        if (contentItem)
+            contentItem.visible = !(busy && !iconOnly)
+    }
+    onBusyChanged: syncContent()
+    onCaptionChanged: syncContent()
+    Component.onCompleted: syncContent()
 
     flat: true
     hoverEnabled: true
@@ -34,8 +43,8 @@ Button {
     font.pixelSize: theme.body
     font.weight: Font.Normal
     font.capitalization: Font.MixedCase
-    icon.color: glyph
-    Material.foreground: glyph
+    icon.color: effectiveGlyph
+    Material.foreground: effectiveGlyph
     icon.width: 18 * theme.textScale
     icon.height: 18 * theme.textScale
     spacing: 4
@@ -76,7 +85,8 @@ Button {
     BusyMark {
         id: busyMark
         anchors.centerIn: parent
-        active: control.busy
+        // Braille is for text buttons only; icon-only keeps the dimmed glyph.
+        active: control.busy && !control.iconOnly
         glyphColor: theme.accent
         pixelSize: Math.max(theme.body, Math.round(control.icon.height))
     }

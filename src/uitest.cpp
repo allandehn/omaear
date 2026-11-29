@@ -731,7 +731,7 @@ void startUiTest(QQmlApplicationEngine &engine)
     }
     // The show page's refresh/stop button and the first visible cover warning.
 #define SHOW_REFRESH_JS "(function(){ function find(it){ if (!it) return null;" \
-    " if (it.stopMode !== undefined && it.visible && it.tip !== undefined && it !== shelfView.navItems()[1]) return it;" \
+    " if (it.objectName === 'showRefresh' && it.visible) return it;" \
     " for (var k = 0; k < it.children.length; ++k) { var f = find(it.children[k]); if (f) return f; } return null; }" \
     " return find(win.contentItem); })()"
 #define WARNING_JS "(function(){ function find(it){ if (!it) return null;" \
@@ -756,7 +756,7 @@ void startUiTest(QQmlApplicationEngine &engine)
         auto grab = [t, refreshShots](const char *name) {
             const QImage img = t->win->grabWindow();
             t->expect(img.save(refreshShots + QLatin1Char('/') + QLatin1String(name) + QStringLiteral(".png")), name);
-            // Close-ups: the pill and the toolbar refresh/stop control.
+            // Close-ups: the pill and the toolbar refresh button.
             auto crop = [&](const QString &js, const char *suffix, int pad, int zoom = 1) {
                 auto *item = qvariant_cast<QQuickItem *>(t->eval(js));
                 if (!item || !item->isVisible())
@@ -778,10 +778,11 @@ void startUiTest(QQmlApplicationEngine &engine)
         };
         auto state = [t](const char *label) {
             const QString button = QStringLiteral("(shelfView.navItems()[1] || {})");
-            fprintf(stderr, "[uitest] %s: busy=%d quiet=%s pill=%d status='%s' stopMode=%s tip='%s'\n", label,
+            fprintf(stderr, "[uitest] %s: busy=%d quiet=%s pill=%d status='%s' btnBusy=%s glyphDim=%s tip='%s'\n", label,
                     t->eval("backend.busy").toBool(), qPrintable(t->eval("String(backend.refreshQuiet)").toString()),
                     t->eval("statusPill.visible").toBool(), qPrintable(t->eval("backend.status").toString()),
-                    qPrintable(t->eval(QStringLiteral("String(%1.stopMode)").arg(button)).toString()),
+                    qPrintable(t->eval(QStringLiteral("String(%1.busy)").arg(button)).toString()),
+                    qPrintable(t->eval(QStringLiteral("String(%1.effectiveGlyph.toString() === theme.muted.toString())").arg(button)).toString()),
                     qPrintable(t->eval(QStringLiteral("String(%1.tip)").arg(button)).toString()));
         };
         const QString warning = QStringLiteral(WARNING_JS);
@@ -833,16 +834,26 @@ void startUiTest(QQmlApplicationEngine &engine)
                                   " && statusPill.jobColor.toString() === theme.accent.toString()"
                                   " && statusPill.border.color.toString() === theme.border.toString()").toBool(),
                           "mid-run with failures keeps the calm busy look");
-                t->expect(t->eval("shelfView.navItems()[1].tip === 'Stop refreshing'"
-                                  " && shelfView.navItems()[1].stopMode === true").toBool(),
-                          "toolbar shows the stop control");
+                t->expect(t->eval("shelfView.navItems()[1].busy === true"
+                                  " && shelfView.navItems()[1].icon.source.toString().indexOf('view-refresh-symbolic.svg') >= 0"
+                                  " && shelfView.navItems()[1].effectiveGlyph.toString() === theme.muted.toString()"
+                                  " && Math.abs(shelfView.navItems()[1].width - Math.max(36 * theme.textScale, shelfView.navItems()[1].implicitWidth)) < 0.5"
+                                  " && Math.abs(shelfView.navItems()[1].height - 36 * theme.textScale) < 0.5"
+                                  " && !shelfView.navItems()[1].busyMarkItem.visible"
+                                  " && !shelfView.navItems()[1].tipItem.visible").toBool(),
+                          "toolbar keeps a dimmed refresh glyph, fixed size, no Braille");
                 grab("manual-running");
             }},
             {100, [t]() { t->click(t->centerOf(QStringLiteral("shelfView.navItems()[1]")), Qt::LeftButton); }},
+            {350 + t->dwellMs, [t]() {
+                t->expect(t->eval("backend.busy === true").toBool(),
+                          "toolbar click is absorbed while refresh is running");
+            }},
+            {100, [t]() { t->eval("backend.stopRefresh()"); }},
             {350 + t->dwellMs, [t, grab, state]() {
                 state("stopped");
                 t->expect(t->eval("!backend.busy && backend.status === 'Stopped, 6 of 9 updated · 1 failed'").toBool(),
-                          "toolbar click stopped the run");
+                          "stopRefresh() ended the run");
                 t->expect(t->eval("statusPill.jobError && statusPill.jobColor.toString() === theme.urgent.toString()").toBool(),
                           "ended run with failures is red");
                 grab("stopped");
@@ -864,23 +875,37 @@ void startUiTest(QQmlApplicationEngine &engine)
                         " if (it && it.navTitle === 'Long Wave Radio') { win.openShowPage(backend.shows.showIdAt(i)); return; } } })()");
             }},
             {900, [t, grab, showButton]() {
-                t->expect(t->eval(showButton + QStringLiteral(".stopMode === false")).toBool(), "show page: refresh while idle");
+                t->expect(t->eval(showButton + QStringLiteral(".busy === false")
+                                  + QStringLiteral(" && ") + showButton + QStringLiteral(".icon.source.toString().indexOf('view-refresh-symbolic.svg') >= 0")
+                                  + QStringLiteral(" && ") + showButton + QStringLiteral(".effectiveGlyph.toString() === theme.foreground.toString()")).toBool(),
+                          "show page: refresh while idle");
                 grab("show-page-idle");
             }},
             {100, [t]() { t->eval("backend.refreshOpenShow(false)"); }},
             {700, [t, grab, state, showButton]() {
                 state("single show");
                 t->expect(t->eval("backend.status === 'Updating Long Wave Radio…'").toBool(), "single show: Updating Show…");
-                t->expect(t->eval(showButton + QStringLiteral(".stopMode === true && ") + showButton
-                                  + QStringLiteral(".tip === 'Stop refreshing'")).toBool(),
-                          "show page: refresh button is Stop while busy");
-                grab("show-page-stop");
+                t->expect(t->eval(showButton + QStringLiteral(".busy === true && ") + showButton
+                                  + QStringLiteral(".icon.source.toString().indexOf('view-refresh-symbolic.svg') >= 0 && ") + showButton
+                                  + QStringLiteral(".effectiveGlyph.toString() === theme.muted.toString() && ")
+                                  + QStringLiteral("Math.abs(") + showButton + QStringLiteral(".width - Math.max(36 * theme.textScale, ")
+                                  + showButton + QStringLiteral(".implicitWidth)) < 0.5 && Math.abs(") + showButton
+                                  + QStringLiteral(".height - 36 * theme.textScale) < 0.5 && !") + showButton
+                                  + QStringLiteral(".busyMarkItem.visible && !") + showButton
+                                  + QStringLiteral(".tipItem.visible")).toBool(),
+                          "show page: dimmed refresh glyph, fixed size, no Braille");
+                grab("show-page-busy");
             }},
             {100, [t, showButton]() { t->click(t->centerOf(showButton), Qt::LeftButton); }},
+            {350 + t->dwellMs, [t]() {
+                t->expect(t->eval("backend.busy === true").toBool(),
+                          "show page click is absorbed while refresh is running");
+            }},
+            {100, [t]() { t->eval("backend.stopRefresh()"); }},
             {350 + t->dwellMs, [t, grab, state]() {
                 state("show page stopped");
                 t->expect(t->eval("!backend.busy && backend.status === 'Stopped, 0 of 1 updated'").toBool(),
-                          "show page stop click stopped the run");
+                          "stopRefresh() ended the show-page run");
                 grab("show-page-stopped");
             }},
             {100, [ctl]() { ctl("/_nohold"); ctl("/_breakbad"); }},
@@ -2301,9 +2326,10 @@ void startUiTest(QQmlApplicationEngine &engine)
             t->expect(t->eval("!explore.previewOpen").toBool(), "transient: preview closed before busy badge check");
             // 1. Subscribe badge stays enabled for tip hover; busy badge absorbs clicks without opening preview.
             t->eval("explorePage.tileItemAt(0).subscribeItem.busy = true");
-            t->expect(t->eval("explorePage.tileItemAt(0).subscribeItem.busyMarkItem.visible"
-                              " && explorePage.tileItemAt(0).subscribeItem.enabled").toBool(),
-                      "transient: busy subscribe badge shows BusyMark while staying enabled");
+            t->expect(t->eval("!explorePage.tileItemAt(0).subscribeItem.busyMarkItem.visible"
+                              " && explorePage.tileItemAt(0).subscribeItem.enabled"
+                              " && explorePage.tileItemAt(0).subscribeItem.effectiveGlyph.toString() === theme.muted.toString()").toBool(),
+                      "transient: busy subscribe badge keeps a dimmed glyph, no Braille, and stays enabled");
             t->click(t->centerOf("explorePage.tileItemAt(0).subscribeItem"), Qt::LeftButton);
         }},
         {300 + t->dwellMs, [t]() {
@@ -2321,9 +2347,10 @@ void startUiTest(QQmlApplicationEngine &engine)
             t->eval("playerBar.visible = true; playerBar.playButtonItem.busy = true");
         }},
         {100, [t]() {
-            t->expect(t->eval("playerBar.playButtonItem.busyMarkItem.visible"
-                              " && playerBar.playButtonItem.busyMarkItem.Accessible.name === 'Loading'").toBool(),
-                      "transient: play button shows BusyMark with Loading accessible name when busy");
+            t->expect(t->eval("!playerBar.playButtonItem.busyMarkItem.visible"
+                              " && playerBar.playButtonItem.effectiveGlyph.toString() === theme.muted.toString()"
+                              " && playerBar.playButtonItem.busyClickable === true").toBool(),
+                      "transient: busy play button keeps a dimmed glyph, no Braille, and stays clickable");
             t->frozenAt = t->eval("playerBar.playClickCount").toInt();
             t->click(t->centerOf("playerBar.playButtonItem"), Qt::LeftButton);
         }},

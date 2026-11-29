@@ -265,31 +265,22 @@ Item {
             }
             IconButton {
                 id: showRefresh
-                // Any refresh running (this show or the whole shelf): Stop, like
-                // the shelf toolbar. Our stop glyph over the clear theme glyph,
-                // never dimmed or spinning; a click stops the run at once.
-                readonly property bool stopMode: backend.busy
-                icon.name: "view-refresh-symbolic"
-                glyph: stopMode ? "transparent" : theme.foreground
-                tip: stopMode ? "Stop refreshing" : "Refresh this show  ·  Ctrl+click reloads artwork"
+                objectName: "showRefresh"
+                // Same as the shelf toolbar: keep the refresh glyph, dimmed,
+                // and absorb clicks. Progress is the status pill.
+                busy: backend.busy
+                icon.source: theme.iconBase + "view-refresh-symbolic.svg"
+                tip: "Refresh this show  ·  Ctrl+click reloads artwork"
+                enabled: true
                 property bool reloadArtwork: false
                 onPressedChanged: {
-                    if (pressed)
+                    if (pressed && !busy)
                         reloadArtwork = backend.controlHeld()
                 }
                 onClicked: {
-                    if (stopMode)
-                        backend.stopRefresh()
-                    else
-                        backend.refreshOpenShow(reloadArtwork)
-                }
-                Image {
-                    anchors.centerIn: parent
-                    visible: showRefresh.stopMode
-                    width: showRefresh.icon.width
-                    height: showRefresh.icon.height
-                    sourceSize: Qt.size(width, height)
-                    source: theme.tintedIcon("stop-symbolic.svg", theme.foreground, theme.rounding > 0)
+                    if (busy)
+                        return
+                    backend.refreshOpenShow(reloadArtwork)
                 }
             }
             // Same set and order as the Shelf bar: eye, refresh, +, ⋯.

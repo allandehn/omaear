@@ -10,9 +10,9 @@ Planned work and ideas for OmaEar.
 - [ ] **Search apostrophes (#48)** — `LibrarySearch::fold` does not map typographic apostrophes (`’` / `&rsquo;` → U+2019) to a straight `'`, so a typed query like `don't` misses titles that were decoded to a curly quote.
 - [ ] **Library open failure is silent (#48)** — If `Library` fails to open, `main.cpp` returns exit code 1 with no message, even though `Library::error()` has the reason. Print it to stderr (and a notice if possible).
 - [ ] **Explore Subscribe leaves a stale nav index (#47)** — `ExploreView.previewItems()` drops a button when it becomes `busy`, so keyboard focus can land on the wrong control after preview Subscribe turns busy.
+- [ ] **Cancel refresh (undecided)** — A small × on the "Updating N of M…" status pill, calling `backend.stopRefresh()` (still in the code). Undecided: backend ready, UI not built.
 - [ ] **Nav UI test flakes on a fresh box clone** — Two Explore checks fail intermittently under `QT_QPA_PLATFORM=offscreen` in a clean clone on the box (timing); the same run passed on the Beelink.
 - [ ] **Old player after the #45 app-id rename** — A pre-rename background player (`com.github.allanjorch.podcast` / `.Player`) may still be running after the upgrade; OmaEar already warns and refuses to start until it is quit (`pkill -f podcast`). Check whether one is still lingering.
-- [ ] **Refresh icon looks weird while a refresh is running** — Check the two places the refresh glyph is swapped or overlaid during a run: the Shelf and show-page buttons keep `view-refresh-symbolic` and set `glyph` to `"transparent"`, then stack `stop-symbolic.svg` on top (`qml/ShelfView.qml`, `qml/ShowView.qml`); the status pill shows a still `status-refresh.svg` via `theme.tintedSvg` (`qml/Main.qml`).
 - [ ] **“Updating…” does not show on launch** — Launch auto-refresh is a quiet run: `Backend::maybeAutoRefreshOnLaunch()` sets `m_launchRefresh` around `refreshAll()`, `enqueue()` copies that into `m_runQuiet`, and `updateRunStatus()` returns without setting the “Updating…” status (`src/backend.cpp`). The status pill also treats `backend.refreshQuiet` as not busy (`qml/Main.qml`). A `paralleltest` check expects “launch refresh shows no progress pill.” If the text should appear on launch, that quiet path is what to change.
 
 ## Nice to have
@@ -27,6 +27,9 @@ Planned work and ideas for OmaEar.
 - [ ] **`libmpv` playback engine** — Replace `QMediaPlayer` + `GrowingMediaDevice` + external `pipewire -c` mono filter-chain with `libmpv` (native HTTP range seeking, caching, speed, and mono downmix).
 
 ## Done
+
+- [x] **Steady refresh button while busy** — While feeds update, the Shelf and show-page Refresh buttons keep their normal refresh glyph, dimmed like a disabled control, at the same size, and absorb clicks (tooltip hidden). They no longer swap to a stop square or a Braille frame. Progress stays in the status pill (“Updating…”, then a green check or error, then auto-dismiss). Icon-only buttons in general follow this rule; Braille remains for inline text loading and text buttons.
+
 
 - [x] **Smaller binary (0.4.15)** — The release package is already stripped: `packaging/PKGBUILD` leaves makepkg's default `strip` option on (`options` only sets `!debug`), and `usr/bin/omaear` in `omaear-0.4.15-1-x86_64.pkg.tar.zst` is reported as `stripped`.
 

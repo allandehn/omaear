@@ -57,6 +57,7 @@
         <file alias="icons/status-check.svg">qml/icons/status-check.svg</file>
         <file alias="icons/status-warning.svg">qml/icons/status-warning.svg</file>
         <file alias="icons/stop-symbolic.svg">qml/icons/stop-symbolic.svg</file>
+        <file alias="icons/view-refresh-symbolic.svg">qml/icons/view-refresh-symbolic.svg</file>
         <file alias="icons/omaear.svg">assets/icons/omaear.svg</file>
     </qresource>
 </RCC>
