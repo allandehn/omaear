@@ -11,7 +11,9 @@
 # whether the tag or GitHub release already exists, and whether the package
 # is already on the "repo" release. It does not edit version files, archive,
 # build, sign, tag, upload, or delete, and it does not need the secret
-# signing key.
+# signing key. The one exception, in every mode: if an ssh-agent is reachable
+# and ~/.ssh/id_ed25519 is not loaded in it, the key is added to that local
+# agent for 10 minutes (see load_github_key).
 # --dry-run is the same as --preview and still requires --sha and --version.
 #
 # --validate builds and runs the headless tests from a git archive of that
@@ -29,6 +31,10 @@
 #
 # OMAEAR_SIGNING_KEY overrides the signing key id. It exists so the tests can
 # use a throwaway key; leave it unset for a real release.
+#
+# OMAEAR_RELEASE_SSH_KEY overrides the SSH key that load_github_key loads
+# (default ~/.ssh/id_ed25519). It is test-only, for scripts/test-release-ssh.sh;
+# leave it unset for a real release.
 #
 # The version must already be committed on the SHA (omaear.pro and PKGBUILD).
 # Release notes are not invented here; --publish requires --notes.
@@ -61,6 +67,71 @@ EOF
   exit 2
 }
 
+# If an ssh-agent is reachable and ~/.ssh/id_ed25519 is not already loaded,
+# add it for 10 minutes. While it is loaded (added now or already there) and
+# the caller didn't set GIT_SSH_COMMAND, git uses that agent, because Allan's
+# ~/.ssh/config has "IdentityAgent none" for github.com. That config is never
+# edited. Runs once, in every mode. Modelled on Shady's load_github_key
+# (allandehn/shady PR #14), which uses 15 minutes and skips dry runs.
+#
+# The "already loaded" check reads the fingerprint from <key>.pub only.
+# ssh-keygen is never run on the private key, which could prompt for its
+# passphrase. If <key>.pub is missing or unreadable, the check is skipped and
+# ssh-add -t 10m is run anyway (adding a key that is already loaded is fine).
+#
+# Never fatal: no agent, a missing key, or a failed ssh-add only prints a
+# short note and the release continues as before.
+# ssh-add asks for the key's passphrase the usual way (terminal, or the
+# askpass dialog on a desktop); with neither it fails at once. It is not put
+# in a command substitution, so its prompt stays visible.
+load_github_key() {
+  [[ -n ${SSH_AUTH_SOCK:-} ]] || return 0
+  local rc=0
+  ssh-add -l </dev/null >/dev/null 2>&1 || rc=$?
+  (( rc == 2 )) && return 0
+
+  # OMAEAR_RELEASE_SSH_KEY is for scripts/test-release-ssh.sh only.
+  local key=${OMAEAR_RELEASE_SSH_KEY:-$HOME/.ssh/id_ed25519}
+  local pub=$key.pub
+  if [[ ! -f $key ]]; then
+    echo "ssh key not found: $key (skipping ssh-agent load)"
+    return 0
+  fi
+  # .pub only: never ssh-keygen on the private key (could prompt on /dev/tty).
+  local want=""
+  if [[ -r $pub ]]; then
+    want=$(ssh-keygen -lf "$pub" 2>/dev/null | awk 'NR == 1 { print $2 }') || want=""
+  fi
+
+  local loaded=0 list=""
+  if [[ -n $want ]]; then
+    list=$(ssh-add -l </dev/null 2>/dev/null) || true
+    if printf '%s\n' "$list" | awk '{ print $2 }' | grep -qxF -- "$want"; then
+      loaded=1
+    fi
+  fi
+  if (( loaded )); then
+    echo "ssh key $key is already in the ssh-agent"
+  else
+    echo "Adding $key to the ssh-agent for 10 minutes..."
+    rc=0
+    ssh-add -t 10m "$key" || rc=$?
+    if (( rc != 0 )); then
+      echo "ssh-add -t 10m $key failed (exit $rc); continuing without loading it"
+      return 0
+    fi
+  fi
+  if [[ -z ${GIT_SSH_COMMAND:-} ]]; then
+    export GIT_SSH_COMMAND="ssh -o IdentityAgent=$SSH_AUTH_SOCK"
+  fi
+}
+
+# Lets scripts/test-release-ssh.sh source this file for load_github_key
+# without running a release.
+if [[ ${BASH_SOURCE[0]} != "$0" ]]; then
+  return 0
+fi
+
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --preview|--dry-run) [[ -z $MODE ]] || usage; MODE=preview; shift ;;
@@ -92,6 +163,7 @@ fi
 
 cd "$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
 ROOT=$PWD
+load_github_key
 PKG=omaear-$VER-1-x86_64.pkg.tar.zst
 DB_ASSETS=(omaear.db omaear.db.sig omaear.files omaear.files.sig)
 
