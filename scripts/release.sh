@@ -5,7 +5,7 @@
 #   scripts/release.sh --preview  --sha <40-hex> --version X.Y.Z [--notes FILE]
 #   scripts/release.sh --validate --sha <40-hex> --version X.Y.Z [--notes FILE]
 #   scripts/release.sh --publish  --sha <40-hex> --version X.Y.Z --notes FILE \
-#       --repo-db replace-with-only-this-package|add-to-existing
+#       [--repo-db replace-with-only-this-package|add-to-existing]
 #
 # --preview is read-only: it checks the worktree, the given SHA and version,
 # whether the tag or GitHub release already exists, and whether the package
@@ -25,9 +25,12 @@
 # validation, signs the package from the same archive, signs and pushes tag
 # vX.Y.Z at that SHA (never main), and uploads. It does not delete release
 # assets and does not retry a failed upload. It stops before any write if the
-# package or its signature is already on the "repo" release. Replacing the
-# pacman db on the "repo" GitHub release requires --repo-db. Old package
-# files are left in place.
+# package or its signature is already on the "repo" release. --repo-db is
+# optional: without it the pacman db on the "repo" GitHub release is rebuilt
+# with only this package (replace-with-only-this-package). Pass
+# --repo-db add-to-existing to download the current db and add this package
+# to it. --publish prints the mode it uses. Old package files are left in
+# place.
 #
 # OMAEAR_SIGNING_KEY overrides the signing key id. It exists so the tests can
 # use a throwaway key; leave it unset for a real release.
@@ -49,6 +52,7 @@ SHA=
 VER=
 NOTES=
 REPO_DB=
+REPO_DB_HOW=
 ROOT=
 WORK=
 
@@ -61,8 +65,11 @@ usage:
   scripts/release.sh --preview  --sha <40-hex> --version X.Y.Z [--notes FILE]
   scripts/release.sh --validate --sha <40-hex> --version X.Y.Z [--notes FILE]
   scripts/release.sh --publish  --sha <40-hex> --version X.Y.Z --notes FILE \
-      --repo-db replace-with-only-this-package|add-to-existing
+      [--repo-db replace-with-only-this-package|add-to-existing]
 --dry-run is an alias of --preview. It does not build, edit versions, or need the signing key.
+--repo-db is optional with --publish. Default: replace-with-only-this-package
+(the new pacman db lists only this package). add-to-existing downloads the
+current db and adds this package to it.
 EOF
   exit 2
 }
@@ -150,9 +157,15 @@ done
 [[ $VER =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "--version must be X.Y.Z"
 if [[ $MODE == publish ]]; then
   [[ -n $NOTES && -f $NOTES && -s $NOTES ]] || die "--publish requires a non-empty --notes file (notes are not invented here)"
+  if [[ -z $REPO_DB ]]; then
+    REPO_DB=replace-with-only-this-package
+    REPO_DB_HOW=default
+  else
+    REPO_DB_HOW=explicit
+  fi
   case "$REPO_DB" in
     replace-with-only-this-package|add-to-existing) ;;
-    *) die "--publish requires --repo-db replace-with-only-this-package or add-to-existing" ;;
+    *) die "--repo-db must be replace-with-only-this-package or add-to-existing (got '$REPO_DB')" ;;
   esac
 elif [[ -n $REPO_DB ]]; then
   die "--repo-db is only valid with --publish"
@@ -292,9 +305,9 @@ Version:         $VER (already in omaear.pro and packaging/PKGBUILD on that comm
 Tag:             v$VER would be signed and pushed at that SHA. main would not be pushed.
 Package:         $PKG built only from a git archive of $SHA, with a scratch checksum (not SKIP).
 Tests:           headless self-test and UI test in that scratch tree (--validate or --publish).
-Repo db:         not chosen. --publish must pass
-                 --repo-db replace-with-only-this-package
-                 or --repo-db add-to-existing.
+Repo db:         --publish uses replace-with-only-this-package by default
+                 (the new pacman db lists only this package). Pass
+                 --repo-db add-to-existing to keep the current db entries.
                  Either mode replaces GitHub release assets omaear.db, omaear.db.sig,
                  omaear.files, and omaear.files.sig. No other asset is replaced or deleted.
                  The new package is uploaded only if that filename is not already there.
@@ -343,6 +356,7 @@ publish_repo_db() {
 
 publish() {
   preflight
+  step "Repo db mode: $REPO_DB ($REPO_DB_HOW)"
   WORK=$(mktemp -d "${TMPDIR:-/tmp}/omaear-publish.XXXX")
   step "Archive $SHA"
   archive_sha "$WORK/omaear-$VER.tar.gz"

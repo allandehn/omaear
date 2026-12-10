@@ -594,9 +594,32 @@ new_case empty-notes-file
 : >"$NOTES"
 expect_fail "publish with an empty notes file fails before any write" "notes" nothing --publish --sha "$SHA" --version 0.3.1 --notes "$NOTES" --repo-db add-to-existing
 
-new_case publish-no-db-choice
+new_case publish-default-db-choice
 mapfile -t A < <(pub_args); A=("${A[@]:0:${#A[@]}-2}")
-expect_fail "publish without --repo-db fails before any write" "repo-db" nothing "${A[@]}"
+if run_rel "${A[@]}"; then
+  if grep -q 'Repo db mode: replace-with-only-this-package (default)' "$BASE/out" \
+      && grep -q 'Build signed repo database (replace-with-only-this-package)' "$BASE/out" \
+      && ! grep -q 'release download' "$LOG/gh" && [[ -f $LOG/creates ]]; then
+    ok "publish without --repo-db uses replace-with-only-this-package and says it is the default"
+  else
+    bad "publish without --repo-db did not default to replace-with-only-this-package: $(grep -i 'repo db' "$BASE/out" | tr '\n' ' ')"
+  fi
+else
+  bad "publish without --repo-db failed"; cat "$BASE/err" >&2
+fi
+
+new_case publish-explicit-replace-db-choice
+mapfile -t A < <(pub_args replace-with-only-this-package)
+if run_rel "${A[@]}"; then
+  if grep -q 'Repo db mode: replace-with-only-this-package (explicit)' "$BASE/out" \
+      && ! grep -q 'release download' "$LOG/gh" && [[ -f $LOG/creates ]]; then
+    ok "publish with --repo-db replace-with-only-this-package uses it and says it is explicit"
+  else
+    bad "explicit replace-with-only-this-package not reported: $(grep -i 'repo db' "$BASE/out" | tr '\n' ' ')"
+  fi
+else
+  bad "publish with explicit replace-with-only-this-package failed"; cat "$BASE/err" >&2
+fi
 
 new_case publish-bad-db-choice
 mapfile -t A < <(pub_args merge-somehow)
@@ -775,7 +798,8 @@ fi
 new_case publish-add-existing
 mapfile -t A < <(pub_args add-to-existing)
 if run_rel "${A[@]}"; then
-  grep -q 'release download' "$LOG/gh" && ! grep -qE '(^| )-R( |$)' "$LOG/repo-add" && ok "add-to-existing reads the current db and does not use repo-add -R" \
+  grep -q 'release download' "$LOG/gh" && ! grep -qE '(^| )-R( |$)' "$LOG/repo-add" \
+    && grep -q 'Repo db mode: add-to-existing (explicit)' "$BASE/out" && ok "add-to-existing reads the current db, does not use repo-add -R, and says it is explicit" \
     || bad "add-to-existing did not download or used -R"
 else
   bad "add-to-existing failed"; cat "$BASE/err" >&2

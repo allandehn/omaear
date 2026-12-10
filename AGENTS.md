@@ -75,7 +75,7 @@
      same): read only, writes nothing, needs no signing key.
   2. `--validate` with the same arguments: builds and tests a git archive of that
      SHA in a temp dir with throwaway fixtures. No key, tag or upload.
-  3. `--publish --sha SHA --version X.Y.Z --notes FILE --repo-db <mode Allan picks>`: the only
+  3. `--publish --sha SHA --version X.Y.Z --notes FILE [--repo-db <mode>]`: the only
      mode that needs the key. It signs the package with key
      AC6FF13C76D8916CCCF2DA05C3225162B5257DB4, signs and pushes tag `vX.Y.Z` at
      that SHA (not `main`), uploads the package without overwriting, replaces
@@ -83,10 +83,10 @@
      the `repo` GitHub release, publishes "OmaEar X.Y.Z" as Latest and checks it
      publicly. It stops before any write if the tag, release or package already
      exists. It never deletes assets and never retries a failed upload.
-- `--repo-db` is required with `--publish`: `replace-with-only-this-package` (the
-  new pacman db lists only this package) or `add-to-existing` (download the
-  current db and add this package to it). Ask Allan which mode before every
-  `--publish`.
+- `--repo-db` is optional with `--publish`. Without it, the default is
+  `replace-with-only-this-package` (the new pacman db lists only this package).
+  Use `add-to-existing` (download the current db and add this package to it)
+  only when Allan asks for it. `--publish` prints the mode it uses.
 - Release notes come from Allan; the script does not write them.
 - After any change to `scripts/release.sh`, run `bash scripts/release-flow-test.sh`
   (mocked; `--real-tools` adds real makepkg, repo-add and gpg with a throwaway key).
