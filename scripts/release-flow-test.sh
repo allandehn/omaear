@@ -625,6 +625,12 @@ new_case publish-bad-db-choice
 mapfile -t A < <(pub_args merge-somehow)
 expect_fail "publish with an unknown --repo-db value fails before any write" "repo-db" nothing "${A[@]}"
 
+new_case publish-empty-db-choice
+mapfile -t A < <(pub_args); A=("${A[@]:0:${#A[@]}-1}" "")
+expect_fail 'publish with --repo-db "" fails before any write' "needs a value: replace-with-only-this-package or add-to-existing" nothing "${A[@]}"
+mapfile -t A < <(pub_args); A=("${A[@]:0:${#A[@]}-2}")
+expect_fail 'publish with --repo-db as the last argument fails before any write' "needs a value: replace-with-only-this-package or add-to-existing" nothing "${A[@]}" --repo-db
+
 # ---------------------- gap e: existing package asset is found before writes ----
 
 new_case asset-exists

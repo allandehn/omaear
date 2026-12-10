@@ -52,6 +52,7 @@ SHA=
 VER=
 NOTES=
 REPO_DB=
+REPO_DB_GIVEN=0
 REPO_DB_HOW=
 ROOT=
 WORK=
@@ -147,7 +148,9 @@ while [[ $# -gt 0 ]]; do
     --sha)               [[ $# -ge 2 ]] || usage; SHA=$2; shift 2 ;;
     --version)           [[ $# -ge 2 ]] || usage; VER=$2; shift 2 ;;
     --notes)             [[ $# -ge 2 ]] || usage; NOTES=$2; shift 2 ;;
-    --repo-db)           [[ $# -ge 2 ]] || usage; REPO_DB=$2; shift 2 ;;
+    --repo-db)           REPO_DB_GIVEN=1
+                         [[ $# -ge 2 && -n $2 ]] || die "--repo-db needs a value: replace-with-only-this-package or add-to-existing"
+                         REPO_DB=$2; shift 2 ;;
     -h|--help)           usage ;;
     *)                   usage ;;
   esac
@@ -157,17 +160,17 @@ done
 [[ $VER =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "--version must be X.Y.Z"
 if [[ $MODE == publish ]]; then
   [[ -n $NOTES && -f $NOTES && -s $NOTES ]] || die "--publish requires a non-empty --notes file (notes are not invented here)"
-  if [[ -z $REPO_DB ]]; then
+  if (( REPO_DB_GIVEN )); then
+    REPO_DB_HOW=explicit
+  else
     REPO_DB=replace-with-only-this-package
     REPO_DB_HOW=default
-  else
-    REPO_DB_HOW=explicit
   fi
   case "$REPO_DB" in
     replace-with-only-this-package|add-to-existing) ;;
     *) die "--repo-db must be replace-with-only-this-package or add-to-existing (got '$REPO_DB')" ;;
   esac
-elif [[ -n $REPO_DB ]]; then
+elif (( REPO_DB_GIVEN )); then
   die "--repo-db is only valid with --publish"
 fi
 if [[ -n $NOTES ]]; then
