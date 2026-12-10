@@ -119,7 +119,7 @@ xdg-desktop-portal-hyprland on that private bus, and Omarchy then shows
 
 To build the Arch package yourself, use `packaging/PKGBUILD`, or run `packaging/build-local.sh` to build one from this checkout.
 
-Releases are made from an exact commit that is already merged to `main` and already carries the version: `scripts/release.sh --preview --sha <40-hex> --version X.Y.Z` (read only; `--dry-run` is the same), then `--validate` (build and test a temporary archive of that commit), then `--publish --notes FILE --repo-db MODE`, where `MODE` is `replace-with-only-this-package` (the new pacman database lists only this package) or `add-to-existing` (keeps the entries already in the database). It never commits or pushes `main`; see `AGENTS.md`. `scripts/release-flow-test.sh` tests the release script with mocked tools, and `--real-tools` adds real `makepkg`, `repo-add` and `gpg` with a throwaway key.
+Releases are made from an exact commit that is already merged to `main` and already carries the version: `scripts/release.sh --preview --sha <40-hex> --version X.Y.Z` (read only; `--dry-run` is the same), then `--validate` (build and test a temporary archive of that commit), then `--publish --notes FILE`. `--repo-db` is optional there: by default the pacman database is rebuilt with only this package (`replace-with-only-this-package`); `--repo-db add-to-existing` keeps the entries already in the database. `--publish` prints the mode it uses. It never commits or pushes `main`; see `AGENTS.md`. `scripts/release-flow-test.sh` tests the release script with mocked tools, and `--real-tools` adds real `makepkg`, `repo-add` and `gpg` with a throwaway key.
 
 ## License
 
