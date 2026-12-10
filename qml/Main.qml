@@ -1386,8 +1386,7 @@ ApplicationWindow {
                 readonly property int badgeSize: Math.round(30 * s)
                 readonly property int iconSize: Math.round(18 * s)
                 readonly property real iconLift: (theme.rounding > 0 && jobError) ? 0.75 * (iconSize / 18) : 0
-                // The launch refresh is quiet: its run never colours other messages busy.
-                readonly property bool jobBusy: backend.busy && !backend.refreshQuiet
+                readonly property bool jobBusy: backend.busy
                 readonly property bool jobError: !jobBusy && isErrorStatus(backend.status)
                 readonly property color jobColor: jobBusy ? theme.accent : jobError ? theme.urgent : theme.green
                 readonly property int badgeRadius: theme.rounding > 0 ? Math.round(badgeSize / 2) : 0

@@ -30,9 +30,6 @@ class Backend : public QObject {
     Q_PROPERTY(EpisodeModel *episodes READ episodes CONSTANT)
     Q_PROPERTY(QString status READ status NOTIFY statusChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
-    // The running feed refresh is the launch auto-refresh: no pill while it
-    // runs (the toolbar stop icon still shows); a pill at the end only on failures.
-    Q_PROPERTY(bool refreshQuiet READ refreshQuiet NOTIFY busyChanged)
     Q_PROPERTY(QString lastRefreshLabel READ lastRefreshLabel NOTIFY lastRefreshChanged)
     Q_PROPERTY(qint64 openShowId READ openShowId NOTIFY openShowChanged)
     Q_PROPERTY(QString openShowTitle READ openShowTitle NOTIFY openShowChanged)
@@ -97,7 +94,6 @@ public:
     EpisodeModel *episodes() { return &m_episodes; }
     QString status() const { return m_status; }
     bool busy() const { return m_busy; }
-    bool refreshQuiet() const { return m_busy && m_runQuiet; }
     QString lastRefreshLabel() const;
     qint64 openShowId() const { return m_openShowId; }
     QString openShowTitle() const { return m_openShowTitle; }
@@ -423,8 +419,6 @@ private:
     QList<FeedRefresher *> m_refreshers;
     QHash<FeedRefresher *, Job> m_inFlight;
     bool m_runActive = false; // a run of the fetch queue is going
-    bool m_runQuiet = false;  // that run is the launch auto-refresh
-    bool m_launchRefresh = false; // set around the launch refreshAll()
     QString m_runSingleName;  // the one show of a single-feed run
     QString m_runLastError;   // last failure message of a single-feed run
     QString m_runLastTitle;   // last updated show of the run

@@ -778,8 +778,8 @@ void startUiTest(QQmlApplicationEngine &engine)
         };
         auto state = [t](const char *label) {
             const QString button = QStringLiteral("(shelfView.navItems()[1] || {})");
-            fprintf(stderr, "[uitest] %s: busy=%d quiet=%s pill=%d status='%s' btnBusy=%s glyphDim=%s tip='%s'\n", label,
-                    t->eval("backend.busy").toBool(), qPrintable(t->eval("String(backend.refreshQuiet)").toString()),
+            fprintf(stderr, "[uitest] %s: busy=%d pill=%d status='%s' btnBusy=%s glyphDim=%s tip='%s'\n", label,
+                    t->eval("backend.busy").toBool(),
                     t->eval("statusPill.visible").toBool(), qPrintable(t->eval("backend.status").toString()),
                     qPrintable(t->eval(QStringLiteral("String(%1.busy)").arg(button)).toString()),
                     qPrintable(t->eval(QStringLiteral("String(%1.effectiveGlyph.toString() === theme.muted.toString())").arg(button)).toString()),
@@ -790,15 +790,22 @@ void startUiTest(QQmlApplicationEngine &engine)
         t->steps = {
             {1500, [t, grab, state]() {
                 state("launch running");
-                t->expect(t->eval("backend.busy && backend.refreshQuiet === true && !statusPill.visible").toBool(),
-                          "launch refresh: busy, quiet, no pill");
+                t->expect(t->eval("backend.busy && statusPill.visible"
+                                  " && backend.status === 'Updating 7 of 9 podcasts · 1 failed'"
+                                  " && statusPill.jobBusy && !statusPill.jobError"
+                                  " && statusPill.jobColor.toString() === theme.accent.toString()").toBool(),
+                          "launch refresh: progress pill with count and failed count, busy look");
+                t->expect(t->eval("shelfView.navItems()[1].busy === true"
+                                  " && shelfView.navItems()[1].icon.source.toString().indexOf('view-refresh-symbolic.svg') >= 0"
+                                  " && shelfView.navItems()[1].effectiveGlyph.toString() === theme.muted.toString()").toBool(),
+                          "launch refresh: toolbar Refresh keeps a dimmed refresh glyph");
                 grab("launch-running");
             }},
             {100, [ctl]() { ctl("/_release"); }},
             {1500, [t, grab, state, warning]() {
                 state("launch end");
                 t->expect(t->eval("!backend.busy && statusPill.visible && backend.status === 'Updated 8 · 1 failed'").toBool(),
-                          "launch refresh: pill only at the end, on a failure");
+                          "launch refresh: same end pill as a manual refresh (Updated 8 · 1 failed)");
                 t->expect(t->eval(warning + QStringLiteral(" !== null")).toBool(), "failed show has a cover warning");
                 grab("launch-end-failed");
             }},
