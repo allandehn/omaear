@@ -695,7 +695,6 @@ void Backend::enqueue(const QStringList &urls, bool manual)
 {
     if (!m_runActive) {
         m_runActive = true;
-        m_runQuiet = m_launchRefresh;
         m_fetchDone = 0;
         m_runFailed = 0;
         m_runSingleName.clear();
@@ -703,10 +702,6 @@ void Backend::enqueue(const QStringList &urls, bool manual)
         m_runLastTitle.clear();
         m_holdShelfOrder = true;
         m_shelfDirtyDuringRun = false;
-    } else if (m_runQuiet && !m_launchRefresh) {
-        // The user asked for something while the launch refresh runs: show it.
-        m_runQuiet = false;
-        emit busyChanged();
     }
     for (const QString &url : urls) {
         bool queued = false;
@@ -779,8 +774,8 @@ void Backend::fetchNext()
 
 void Backend::updateRunStatus()
 {
-    if (!m_runActive || m_runQuiet)
-        return; // launch refresh: no pill while it runs
+    if (!m_runActive)
+        return;
     const int total = m_fetchDone + m_inFlight.size() + m_queue.size();
     QString text;
     if (total <= 1) {
@@ -969,9 +964,7 @@ void Backend::finishRun(bool stopped)
     const int done = m_fetchDone;
     const int failed = m_runFailed;
     const int total = stopped ? m_stoppedTotal : done;
-    const bool quiet = m_runQuiet;
     m_runActive = false;
-    m_runQuiet = false;
     // Apply what landed, then sort once (skip the reload if nothing changed).
     const bool hadUpdates = !m_pendingShowUpdates.isEmpty() || m_shelfDirtyDuringRun;
     m_shelfDirtyDuringRun = false;
@@ -1007,9 +1000,6 @@ void Backend::finishRun(bool stopped)
     m_fetchDone = 0;
     m_runFailed = 0;
     setBusy(false);
-    // Launch refresh stays quiet unless something failed.
-    if (quiet && failed == 0)
-        text.clear();
     if (!text.isEmpty())
         setStatus(text);
     else if (m_status.startsWith(QStringLiteral("Updating")))
@@ -2268,9 +2258,8 @@ void Backend::maybeAutoRefreshOnLaunch()
             return;
         }
     }
-    m_launchRefresh = true;
+    // Same run as the Refresh button: same progress pill, end message and busy buttons.
     refreshAll();
-    m_launchRefresh = false;
 }
 
 void Backend::noteShelfFeedResult(const QString &url, bool ok, const QString &error)

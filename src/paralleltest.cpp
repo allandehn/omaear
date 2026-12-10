@@ -394,7 +394,7 @@ int runParallelRefreshSelfTest()
     QSqlDatabase::removeDatabase(QStringLiteral("paralleltest-check"));
 
     // A full run: end pills, the warning clears on the next good refresh,
-    // and the launch refresh stays quiet.
+    // and the launch refresh shows the same progress and end pills.
     {
         Library lib(dbPath);
         server.hold.clear();
@@ -430,17 +430,17 @@ int runParallelRefreshSelfTest()
         setStamp(0);
         {
             QStringList seen;
-            bool sawQuiet = false;
+            bool sawBusy = false;
             Backend backend(lib);
             QObject::connect(&backend, &Backend::statusChanged, [&]() { seen << backend.status(); });
-            QObject::connect(&backend, &Backend::busyChanged, [&]() { sawQuiet = sawQuiet || backend.refreshQuiet(); });
-            check(waitUntil([&]() { return sawQuiet && !backend.busy(); }, 10000), "launch refresh ran quietly");
+            QObject::connect(&backend, &Backend::busyChanged, [&]() { sawBusy = sawBusy || backend.busy(); });
+            check(waitUntil([&]() { return sawBusy && !backend.busy(); }, 10000), "launch refresh ran");
             bool anyUpdating = false;
             for (const QString &s : std::as_const(seen))
                 anyUpdating = anyUpdating || s.startsWith(QStringLiteral("Updating"));
-            check(!anyUpdating, "launch refresh shows no progress pill");
+            check(anyUpdating, "launch refresh shows the Updating progress pill");
             fprintf(stderr, "[safe-stop] launch refresh end: %s\n", qPrintable(backend.status()));
-            check(backend.status() == QStringLiteral("Updated 9 · 1 failed"), "launch refresh pill only on failure");
+            check(backend.status() == QStringLiteral("Updated 9 · 1 failed"), "launch refresh end pill: Updated 9 · 1 failed");
         }
         server.bodies[path(1)] = feedXml(origin, 1, 2);
         setStamp(0);
@@ -450,7 +450,12 @@ int runParallelRefreshSelfTest()
             QObject::connect(&backend, &Backend::statusChanged, [&]() { seen << backend.status(); });
             pump(50);
             check(waitUntil([&]() { return !backend.busy(); }, 10000), "clean launch refresh finishes");
-            check(backend.status().isEmpty() && seen.isEmpty(), "clean launch refresh shows no pill at all");
+            bool anyUpdating = false;
+            for (const QString &s : std::as_const(seen))
+                anyUpdating = anyUpdating || s.startsWith(QStringLiteral("Updating"));
+            check(anyUpdating, "clean launch refresh shows the Updating progress pill");
+            check(backend.status() == QStringLiteral("All podcasts updated."),
+                  "clean launch refresh end pill: All podcasts updated.");
         }
     }
 

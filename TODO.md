@@ -13,7 +13,6 @@ Planned work and ideas for OmaEar.
 - [ ] **Cancel refresh (undecided)** — A small × on the "Updating N of M…" status pill, calling `backend.stopRefresh()` (still in the code). Undecided: backend ready, UI not built.
 - [ ] **Nav UI test flakes on a fresh box clone** — Two Explore checks fail intermittently under `QT_QPA_PLATFORM=offscreen` in a clean clone on the box (timing); the same run passed on the Beelink.
 - [ ] **Old player after the #45 app-id rename** — A pre-rename background player (`com.github.allanjorch.podcast` / `.Player`) may still be running after the upgrade; OmaEar already warns and refuses to start until it is quit (`pkill -f podcast`). Check whether one is still lingering.
-- [ ] **“Updating…” does not show on launch** — Launch auto-refresh is a quiet run: `Backend::maybeAutoRefreshOnLaunch()` sets `m_launchRefresh` around `refreshAll()`, `enqueue()` copies that into `m_runQuiet`, and `updateRunStatus()` returns without setting the “Updating…” status (`src/backend.cpp`). The status pill also treats `backend.refreshQuiet` as not busy (`qml/Main.qml`). A `paralleltest` check expects “launch refresh shows no progress pill.” If the text should appear on launch, that quiet path is what to change.
 
 ## Nice to have
 
@@ -27,6 +26,8 @@ Planned work and ideas for OmaEar.
 - [ ] **`libmpv` playback engine** — Replace `QMediaPlayer` + `GrowingMediaDevice` + external `pipewire -c` mono filter-chain with `libmpv` (native HTTP range seeking, caching, speed, and mono downmix).
 
 ## Done
+
+- [x] **Launch refresh shows progress** — The launch auto-refresh is no longer a quiet run: it shows the same “Updating N of M…” status pill, the same end message and the same dimmed busy Refresh buttons as a refresh started with the Refresh button. The quiet mode (`refreshQuiet`, `m_runQuiet`, `m_launchRefresh`) is removed. The 30-minute launch skip and the success-stamp logic are unchanged.
 
 - [x] **Steady refresh button while busy** — While feeds update, the Shelf and show-page Refresh buttons keep their normal refresh glyph, dimmed like a disabled control, at the same size, and absorb clicks (tooltip hidden). They no longer swap to a stop square or a Braille frame. Progress stays in the status pill (“Updating…”, then a green check or error, then auto-dismiss). Other icon-only buttons follow the same rule, except busyClickable ones (Play) stay bright and clickable. Braille remains for inline text loading and text buttons.
 
