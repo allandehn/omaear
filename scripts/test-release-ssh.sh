@@ -14,8 +14,10 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 RELEASE=$ROOT/scripts/release.sh
 PASS=0
 FAIL=0
+SKIP=0
 ok()  { PASS=$((PASS + 1)); printf 'PASS %s\n' "$1"; }
 bad() { FAIL=$((FAIL + 1)); printf 'FAIL %s\n' "$1" >&2; }
+skip() { SKIP=$((SKIP + 1)); printf 'SKIP %s\n' "$1"; }
 
 BASE=$(mktemp -d /tmp/omaear-sshkey-test.XXXX)
 trap 'rm -rf "$BASE"' EXIT
@@ -170,6 +172,64 @@ else
   bad "ssh-add fails: rc=$RC out=$OUT GIT_SSH_COMMAND=$GITSSH_AFTER"
 fi
 
+# Missing .pub: no ssh-keygen at all (never on the private key), ssh-add -t 10m
+# once, GIT_SSH_COMMAND uses the agent. Same when the .pub exists but cannot
+# be read (skipped when running as root, who can read mode-000 files).
+NOPUB=$BASE/nopub
+mkdir -p "$NOPUB"
+printf 'stub private key\n' >"$NOPUB/id_ed25519"
+CASE_KEY=$NOPUB/id_ed25519 STUB_LIST_RC=0 STUB_LOADED=1 run_case
+if [[ $RC == 0 ]] && ! grep -q '^ssh-keygen' "$LOG" && [[ $(grep -c '^ssh-add -t 10m ' "$LOG") == 1 ]] \
+   && grep -qxF "ssh-add -t 10m $NOPUB/id_ed25519" "$LOG" && [[ $GITSSH_AFTER == "$want_agent" ]]; then
+  ok "missing .pub: no ssh-keygen call, ssh-add -t 10m <key> called once, GIT_SSH_COMMAND uses the agent"
+else
+  bad "missing .pub: rc=$RC log=$(tr '\n' ';' <"$LOG") GIT_SSH_COMMAND=$GITSSH_AFTER"
+fi
+printf 'stub public key\n' >"$NOPUB/id_ed25519.pub"
+chmod 000 "$NOPUB/id_ed25519.pub"
+if [[ -r $NOPUB/id_ed25519.pub ]]; then
+  skip "unreadable .pub (this user can read mode-000 files)"
+else
+  CASE_KEY=$NOPUB/id_ed25519 STUB_LIST_RC=0 STUB_LOADED=1 run_case
+  if [[ $RC == 0 ]] && ! grep -q '^ssh-keygen' "$LOG" && [[ $(grep -c '^ssh-add -t 10m ' "$LOG") == 1 ]] \
+     && [[ $GITSSH_AFTER == "$want_agent" ]]; then
+    ok "unreadable .pub: no ssh-keygen call, ssh-add -t 10m <key> called once, GIT_SSH_COMMAND uses the agent"
+  else
+    bad "unreadable .pub: rc=$RC log=$(tr '\n' ';' <"$LOG") GIT_SSH_COMMAND=$GITSSH_AFTER"
+  fi
+fi
+chmod 600 "$NOPUB/id_ed25519.pub"
+
+# .pub present: ssh-keygen -lf is only ever given the .pub, never the private key.
+STUB_LIST_RC=0 STUB_LOADED=1 run_case
+if grep -qxF "ssh-keygen -lf $KEYDIR/id_ed25519.pub" "$LOG" && ! grep '^ssh-keygen' "$LOG" | grep -vxF "ssh-keygen -lf $KEYDIR/id_ed25519.pub" >/dev/null; then
+  ok ".pub present: ssh-keygen -lf only on the .pub"
+else
+  bad "ssh-keygen calls: $(grep '^ssh-keygen' "$LOG" | tr '\n' ';')"
+fi
+if grep -nE 'ssh-keygen[^#]*"\$key"' "$RELEASE" >/dev/null; then
+  bad "release.sh runs ssh-keygen on the private key"
+else
+  ok "release.sh never runs ssh-keygen on the private key"
+fi
+
+# Order in release.sh: source guard < main-flow 'load_github_key' call <
+# preflight's first 'git ls-remote'.
+guard_ln=$(grep -nF 'if [[ ${BASH_SOURCE[0]} != "$0" ]]; then' "$RELEASE" | cut -d: -f1)
+call_ln=$(grep -n '^load_github_key$' "$RELEASE" | cut -d: -f1)
+pf_ln=$(grep -n '^preflight() {' "$RELEASE" | cut -d: -f1)
+ls_ln=
+if [[ -n $pf_ln ]]; then
+  ls_ln=$(awk -v s="$pf_ln" 'NR > s && /git ls-remote/ && $0 !~ /^[[:space:]]*#/ { print NR; exit }' "$RELEASE")
+fi
+if [[ $(printf '%s\n' "$guard_ln" | wc -l) == 1 && $(printf '%s\n' "$call_ln" | wc -l) == 1 ]] \
+   && [[ -n $guard_ln && -n $call_ln && -n $ls_ln ]] \
+   && (( guard_ln < call_ln && call_ln < ls_ln )); then
+  ok "order: source guard (line $guard_ln) < load_github_key call (line $call_ln) < preflight's first git ls-remote (line $ls_ln)"
+else
+  bad "order: guard=${guard_ln:-?} call=${call_ln:-?} first ls-remote in preflight=${ls_ln:-?}"
+fi
+
 # Default key path is $HOME/.ssh/id_ed25519 (static check; HOME is not changed).
 if grep -qF 'local key=${OMAEAR_RELEASE_SSH_KEY:-$HOME/.ssh/id_ed25519}' "$RELEASE"; then
   ok "default key path is \$HOME/.ssh/id_ed25519"
@@ -177,5 +237,5 @@ else
   bad "default key path is not \$HOME/.ssh/id_ed25519"
 fi
 
-printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
+printf '\n%d passed, %d failed, %d skipped\n' "$PASS" "$FAIL" "$SKIP"
 [[ $FAIL == 0 ]]

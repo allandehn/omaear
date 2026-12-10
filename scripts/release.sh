@@ -32,6 +32,10 @@
 # OMAEAR_SIGNING_KEY overrides the signing key id. It exists so the tests can
 # use a throwaway key; leave it unset for a real release.
 #
+# OMAEAR_RELEASE_SSH_KEY overrides the SSH key that load_github_key loads
+# (default ~/.ssh/id_ed25519). It is test-only, for scripts/test-release-ssh.sh;
+# leave it unset for a real release.
+#
 # The version must already be committed on the SHA (omaear.pro and PKGBUILD).
 # Release notes are not invented here; --publish requires --notes.
 set -euo pipefail
@@ -70,8 +74,13 @@ EOF
 # edited. Runs once, in every mode. Modelled on Shady's load_github_key
 # (allandehn/shady PR #14), which uses 15 minutes and skips dry runs.
 #
-# Never fatal: no agent, a missing key, an unreadable fingerprint, or a failed
-# ssh-add only prints a short note and the release continues as before.
+# The "already loaded" check reads the fingerprint from <key>.pub only.
+# ssh-keygen is never run on the private key, which could prompt for its
+# passphrase. If <key>.pub is missing or unreadable, the check is skipped and
+# ssh-add -t 10m is run anyway (adding a key that is already loaded is fine).
+#
+# Never fatal: no agent, a missing key, or a failed ssh-add only prints a
+# short note and the release continues as before.
 # ssh-add asks for the key's passphrase the usual way (terminal, or the
 # askpass dialog on a desktop); with neither it fails at once. It is not put
 # in a command substitution, so its prompt stays visible.
@@ -88,20 +97,20 @@ load_github_key() {
     echo "ssh key not found: $key (skipping ssh-agent load)"
     return 0
   fi
+  # .pub only: never ssh-keygen on the private key (could prompt on /dev/tty).
   local want=""
   if [[ -r $pub ]]; then
     want=$(ssh-keygen -lf "$pub" 2>/dev/null | awk 'NR == 1 { print $2 }') || want=""
-  else
-    want=$(ssh-keygen -lf "$key" 2>/dev/null | awk 'NR == 1 { print $2 }') || want=""
-  fi
-  if [[ -z $want ]]; then
-    echo "could not read the fingerprint of $key without a prompt (skipping ssh-agent load)"
-    return 0
   fi
 
-  local list=""
-  list=$(ssh-add -l </dev/null 2>/dev/null) || true
-  if printf '%s\n' "$list" | awk '{ print $2 }' | grep -qxF -- "$want"; then
+  local loaded=0 list=""
+  if [[ -n $want ]]; then
+    list=$(ssh-add -l </dev/null 2>/dev/null) || true
+    if printf '%s\n' "$list" | awk '{ print $2 }' | grep -qxF -- "$want"; then
+      loaded=1
+    fi
+  fi
+  if (( loaded )); then
     echo "ssh key $key is already in the ssh-agent"
   else
     echo "Adding $key to the ssh-agent for 10 minutes..."
